@@ -89,6 +89,11 @@ test('exact-ID routing, distinct evidence, integrity and failures', async t => {
   const outside = path.join(root, 'outside'); await writeFile(outside, source);
   await assert.rejects(call(), /escapes pack/);
   seed.sources[0].file = 'link.txt'; await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
-  await symlink(outside, path.join(packDirectory, 'link.txt'));
-  await assert.rejects(call(), /escapes pack/);
+  try {
+    await symlink(outside, path.join(packDirectory, 'link.txt'));
+    await assert.rejects(call(), /escapes pack/);
+  } catch (error) {
+    if (error.code !== 'EPERM' || process.platform !== 'win32') throw error;
+    t.diagnostic('Windows runner does not permit creating file symlinks; ../ traversal was checked');
+  }
 });
