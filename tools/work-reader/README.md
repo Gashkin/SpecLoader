@@ -5,7 +5,7 @@
 ## One-time SpecLoader project setup
 
 1. An authorised curator obtains the T-006 reader release in the approved private location and validates its recorded SHA-256. Maintain an exact work ID, version, canonical Notion story, immutable bundle reference, archive digest and preferably digests of the seed and briefing. The curator separately checks the work-item-to-pack identity: a matching digest proves bytes, not that the bundle represents the correct task.
-2. Maintain **exactly one active** private \`SpecLoader_Work_Reader_Setup.md\` holding the commit-pinned reader-guide link and exact-ID mapping in the format of [synthetic lookup.json](example/lookup.json). Add this setup artifact to the existing SpecLoader ChatGPT project sources, and add this instruction: **“For Brief me on <work ID>, read the active SpecLoader Work reader setup and its commit-pinned guide; use only the exactly matching configured release. Report missing/ambiguous setup rather than searching for substitutes.”** An authorised project owner performs this setup. Merely merging repository files cannot change ChatGPT project instructions or attached files.
+2. Maintain **exactly one active** private `SpecLoader_Work_Reader_Setup.md` holding the commit-pinned reader-guide link and exact-ID mapping in the format of [synthetic lookup.json](example/lookup.json). Add this setup artifact to the existing SpecLoader ChatGPT project sources, and add this instruction: **“For Brief me on <work ID>, read the active SpecLoader Work reader setup and its commit-pinned guide; use only the exactly matching configured release. Report missing/ambiguous setup rather than searching for substitutes.”** An authorised project owner performs this setup. Merely merging repository files cannot change ChatGPT project instructions or attached files.
 3. Keep the real mapping, archive, extracts and separately held assessor answer key **outside the public repo**. Never provide the key to the reader. Explicitly supersede and archive older setup versions rather than leaving multiple active versions.
 4. In a genuinely fresh top-level **Work** conversation within the configured project, type **Brief me on SL-T-004**. A tester must not supply a pack path or prior answers. Test mobile separately; desktop success does not establish phone usability.
 
@@ -21,15 +21,15 @@
 
 After obtaining and extracting a private pack by authorised means:
 
-\`\`\`powershell
+```powershell
 node --test tools/work-reader/resolve.test.mjs
 node tools/work-reader/resolve.mjs --config "<private>/lookup.json" --id SL-T-004 --archive "<private>/release.zip" --pack "<private>/extracted"
 node tools/work-reader/resolve.mjs --config "<private>/lookup.json" --id SL-T-004 --archive "<private>/release.zip" --pack "<private>/extracted" --source <declared-source-id>
-\`\`\`
+```
 
 The CLI verifies exact-ID mapping, archive digest, expected pack version, optional pinned seed/briefing digests, declared source digests, relative path confinement and claim/source references. It emits JSON only for an accepted release and fails nonzero otherwise. It is an optional deterministic helper, **not an autonomous Work connector**: Work must obtain its authorised files through its available file access. It does **not** prove that an independently supplied extracted directory came from the checked archive. Pin the seed and briefing hashes and curate identity; do not claim cryptographic archive-to-extraction binding without it. It does not perform ZIP extraction or any network access.
 
-Mapping schema v1: \`{ "format":1, "workItems":[{"id":"SL-T-004","storyUrl":"https://...","bundleRef":"<immutable-private-ref>","version":"...","archiveSha256":"<64 hex>","seedSha256":"<optional 64 hex>","briefingSha256":"<optional 64 hex>"}] }\`. The checked-in example is synthetic and **not** an active real release. Reuse T-006's replay for curation, not routine briefing reads.
+Mapping schema v1: `{ "format":1, "workItems":[{"id":"SL-T-004","storyUrl":"https://...","bundleRef":"<immutable-private-ref>","version":"...","archiveSha256":"<64 hex>","seedSha256":"<optional 64 hex>","briefingSha256":"<optional 64 hex>"}] }`. The checked-in example is synthetic and **not** an active real release. Reuse T-006's replay for curation, not routine briefing reads.
 
 ## Verification and release gate
 
