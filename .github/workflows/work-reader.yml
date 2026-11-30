@@ -1,0 +1,23 @@
+name: Work reader routing (synthetic)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  reader:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record exact revision and runtime
+        run: |
+          git rev-parse HEAD
+          node --version
+      - name: Test synthetic routing, traversal, integrity and failures
+        run: node --test tools/work-reader/resolve.test.mjs
