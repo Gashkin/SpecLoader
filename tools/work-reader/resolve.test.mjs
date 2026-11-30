@@ -58,6 +58,17 @@ test('exact-ID routing, distinct evidence, integrity and failures', async t => {
   await assert.rejects(call('SL-T-999'), /Unconfigured/);
   await assert.rejects(call('sl-t-004'), /exact work ID/);
   await assert.rejects(call('SL-T-004', 'absent'), /Unknown source/);
+  const unavailableArchive = path.join(root, 'missing-release.zip');
+  await assert.rejects(resolve({configFile, workId:'SL-T-004', packDirectory, archiveFile:unavailableArchive}), /ENOENT/);
+  seed.claims[0].sources = ['absent'];
+  await saveSeed();
+  config.workItems[0].seedSha256 = hash(JSON.stringify(seed));
+  await save();
+  await assert.rejects(call(), /Claim refers to missing source/);
+  seed.claims[0].sources = ['decision'];
+  await saveSeed();
+  config.workItems[0].seedSha256 = hash(JSON.stringify(seed));
+  await save();
   config.workItems.push(item('SL-T-004')); await save();
   await assert.rejects(call(), /Duplicate configured/);
   config.workItems.pop(); await save();
