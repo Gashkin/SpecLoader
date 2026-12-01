@@ -1,6 +1,6 @@
 # SpecLoader engineering assurance policy
 
-**Scope:** SpecLoader's own material repository and engineering changes. This is the human-readable policy for contributors, implementation agents, reviewers, and the CI implementation story; it is **not** a claim that every rule is automatically enforced today.
+**Scope:** Every pull request to SpecLoader, including editorial changes. This is the human-readable policy for contributors, implementation agents, reviewers, and the CI implementation story; it is **not** a claim that every rule is automatically enforced today.
 
 **Authority:** [SL-T-004 approved contract v1](https://app.notion.com/p/416d3419fef081daa210e3dd5fc862b8) (1 December 2026), [SL-D-006 approved assurance decisions](https://app.notion.com/p/416d3419fef08193b672df2eac8234dd) (including the superseding review decision of 26 November 2026), and [SL-D-007 contributor authority](https://app.notion.com/p/416d3419fef081d8a1f9c636da40db3c). Notion is authoritative for product decisions, contracts, risk confirmation and Story state; GitHub holds engineering guidance and changes; GitHub Actions holds actual CI execution evidence. Historical decisions remain traceable but are not automatically current.
 
@@ -19,9 +19,9 @@
 
 A role label or shared GitHub account does not prove reviewer independence. Retain the actual separate execution identity/context and source access. A GitHub COMMENTED review/receipt is acceptable evidence of technical review; GitHub APPROVED status is not a mandatory substitute for Ger's product acceptance.
 
-## Non-waivable minimum for every material change
+## Non-waivable minimum for every pull request
 
-The minimum applies to source, tests, configuration, CI/build, security, architecture and other material changes. Project-specific checks depend on change type and risk; there is no universal test-suite list, coverage percentage or tool count.
+Apply the baseline to each PR. Use the actual change and its risk to determine which checks apply and what additional evidence they need. The Low-risk wording example shows how an editorial change satisfies the baseline.
 
 1. An approved Story/implementation contract states outcome, scope, acceptance criteria, risk and planned assurance. Implementation requires a **separate explicit execution instruction**.
 2. Relevant acceptance criteria are demonstrated, not assumed from task closure or green CI.
@@ -79,6 +79,6 @@ A policy or risk-profile change that affects open PRs requires the governed impa
 
 Prefer GitHub-native controls and configured existing actions, then maintained tools/workflows, then composition; bespoke checks need a demonstrated gap and maintenance-cost case. SpecLoader governs assurance intent, evidence, decisions and traceability. CI tools execute checks; SpecLoader does not run or optimise test selection.
 
-**Enforcement reality:** This repository currently has a repository-file-presence check and a knowledge-pack replay workflow, not an assurance policy evaluator. The controls above are mandatory **policy obligations**, some still procedural. **SL-T-003** owns later executable CI configuration and positive/negative enforcement demonstrations; **SL-T-005** owns broader contributor/agent onboarding. The presence of this Markdown file, a passing structure check or a successful knowledge-pack replay does not establish that all merge gates are technically enforced.
+**Enforcement reality:** The repository checks required files, exercises knowledge-pack replay and tests Work reader routing on synthetic inputs. Each workflow provides evidence for the behaviour it exercises. The controls above are mandatory **policy obligations**, some still procedural. **SL-T-003** owns later executable CI configuration and positive/negative enforcement demonstrations; **SL-T-005** owns broader contributor/agent onboarding. The presence of this Markdown file, a passing structure check or a successful knowledge-pack replay does not establish that all merge gates are technically enforced.
 
 See [worked assurance scenarios](assurance-examples.md) for expected evidence and blocking decisions.
