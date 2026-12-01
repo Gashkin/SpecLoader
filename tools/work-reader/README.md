@@ -59,4 +59,12 @@ Supported source type is a frozen file excerpt declared in the seed. Compare onl
 
 Show both capture identities, revision links and affected claim IDs in Work. Report matching bytes narrowly. If any dependency of a claim is stale or unresolved, retain that qualification in the briefing. Unchecked sources stay outside the assessment. Preserve the baseline pack as history. Reassessment is a separate human step: link the authoritative decision explicitly replacing its predecessor and both permitted rationales before marking a conclusion superseded. No change in this report grants approval or updates the pack.
 
-Each accessible result includes a capture reference. To open its verified excerpt, pass the same private configuration and work ID, then its capture name and source ID, e.g. `node tools/work-reader/refresh.mjs <private-comparison.json> SL-T-004 candidate decision`. The current access rule applies again when following a reference. Use the canonical URL separately for the live source.
+Each accessible result includes a reference with `capture`, `source` and `seedSha256`. To open the exact excerpt, copy all three values from that reference into the command:
+
+```
+node tools/work-reader/refresh.mjs <active-private-comparison.json> SL-T-004 <capture> <source> <seedSha256>
+```
+
+The reader rechecks current access and the pinned capture on each open. If the active mapping has moved, it reports a stale reference. A curator can make the original pinned capture available again under current permissions. For a report created by the earlier reader, copy `baseline.seedSha256` or `candidate.seedSha256` from that original report. If the original pin is unavailable, run a new comparison and treat it as a new result.
+
+A baseline excerpt remains accessible under its current read rule if the candidate is missing. A candidate lookup also needs the baseline seed to verify that the source belongs to the comparison scope. Use the canonical URL separately for the live source.

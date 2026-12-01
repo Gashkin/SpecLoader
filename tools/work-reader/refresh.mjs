@@ -55,19 +55,26 @@ export async function refresh(configFile, workId, selection) {
   const item = index(config.workItems, 'work items').get(workId);
   check(item, 'Unconfigured work ID');
   const parent = await realpath(path.dirname(configFile));
-  const baseline = await capture(parent, item.baseline);
-  const candidate = await capture(parent, item.candidate);
   const rules = index(item.sources, 'configured sources');
   if (selection) {
     check(['baseline', 'candidate'].includes(selection.capture), 'Unknown capture');
     const rule = rules.get(selection.source);
-    check(rule?.access === 'read' && baseline.sources.has(selection.source), 'Evidence unavailable');
+    check(rule?.access === 'read', 'Evidence unavailable');
     check(new URL(rule.url).protocol === 'https:', 'Expected authorised HTTPS locator');
-    const pack = selection.capture === 'baseline' ? baseline : candidate;
+    check(/^[0-9a-f]{64}$/.test(selection.seedSha256),
+      'Expected a pinned reference. Supply the seedSha256 for this capture from the original report, or run a new comparison.');
+    const pin = item[selection.capture];
+    check(pin?.seedSha256 === selection.seedSha256,
+      'Stale reference: the active comparison names a different capture. Request the historical capture under current permissions.');
+    const baseline = await capture(parent, item.baseline);
+    check(baseline.sources.has(rule.id), 'Evidence unavailable');
+    const pack = selection.capture === 'baseline' ? baseline : await capture(parent, pin);
     const source = await evidence(pack, rule.id, rule.url, true);
     check(source, 'Evidence unavailable');
-    return { workId, capture: selection.capture, seedSha256: item[selection.capture].seedSha256, id: rule.id, ...source };
+    return { workId, capture: selection.capture, seedSha256: pin.seedSha256, id: rule.id, ...source };
   }
+  const baseline = await capture(parent, item.baseline);
+  const candidate = await capture(parent, item.candidate);
   const results = [];
   for (const [id, rule] of rules) {
     check(baseline.sources.has(id), 'Undeclared baseline source');
@@ -81,8 +88,8 @@ export async function refresh(configFile, workId, selection) {
     check(new URL(rule.url).protocol === 'https:', 'Expected authorised HTTPS locator');
     const before = await evidence(baseline, id, rule.url);
     const after = await evidence(candidate, id, rule.url);
-    if (before) before.reference = { capture: 'baseline', source: id };
-    if (after) after.reference = { capture: 'candidate', source: id };
+    if (before) before.reference = { capture: 'baseline', source: id, seedSha256: item.baseline.seedSha256 };
+    if (after) after.reference = { capture: 'candidate', source: id, seedSha256: item.candidate.seedSha256 };
     let state = 'unresolved';
     let reason = 'Missing, inaccessible or unverifiable capture';
     if (before && after) {
@@ -122,8 +129,11 @@ export async function refresh(configFile, workId, selection) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    check([4, 6].includes(process.argv.length), 'Usage: node refresh.mjs <private-comparison.json> <work-id> [baseline|candidate <source-id>]');
-    console.log(JSON.stringify(await refresh(process.argv[2], process.argv[3], process.argv.length === 6 ? { capture: process.argv[4], source: process.argv[5] } : undefined), null, 2));
+    const [configFile, workId, captureName, source, seedSha256] = process.argv.slice(2);
+    check([4, 6, 7].includes(process.argv.length),
+      'Usage: node refresh.mjs <private-comparison.json> <work-id> [baseline|candidate <source-id> <seedSha256>]');
+    const selection = captureName === undefined ? undefined : { capture: captureName, source, seedSha256 };
+    console.log(JSON.stringify(await refresh(configFile, workId, selection), null, 2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
