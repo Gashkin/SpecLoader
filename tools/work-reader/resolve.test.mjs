@@ -1,110 +1,228 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolve } from './resolve.mjs';
-const hash = value => createHash('sha256').update(value).digest('hex');
 
-test('exact-ID routing, distinct evidence, integrity and failures', async t => {
+const hash = value => createHash('sha256').update(value).digest('hex');
+const primaryId = 'SL-T-004';
+const decisionText = 'Synthetic board decision supersedes the earlier rule.';
+const observationText = 'A separate source records the session date.';
+
+function source(id, bytes) {
+  return {
+    id, file: id + '.txt', sha256: hash(bytes), coverage: 'complete',
+    locator: id + ' section', revision: 'r1', url: 'https://example.org/' + id,
+  };
+}
+
+function primarySeed() {
+  return {
+    format: 1, title: 'Synthetic task', version: 'v1', captured: '2026-11-30',
+    reviewedBy: 'Synthetic curator', reviewedOn: '2026-11-30',
+    sources: [source('decision', decisionText), source('observation', observationText)],
+    claims: [
+      { id: 'rule', state: 'decision', text: 'Approved rule.', sources: ['decision'] },
+      { id: 'date', state: 'observed', text: 'Date recorded.', sources: ['observation'] },
+    ],
+  };
+}
+
+async function makeRelease(root, id, seed, excerpts) {
+  const packDirectory = path.join(root, id);
+  const archiveFile = path.join(root, id + '.zip');
+  await mkdir(packDirectory);
+  const archive = 'Synthetic opaque archive fixture for ' + id;
+  const seedBytes = JSON.stringify(seed);
+  const briefing = '# ' + seed.title + '\n';
+  await writeFile(archiveFile, archive);
+  await writeFile(path.join(packDirectory, 'seed.json'), seedBytes);
+  await writeFile(path.join(packDirectory, 'briefing.md'), briefing);
+  for (const [file, bytes] of Object.entries(excerpts)) {
+    await writeFile(path.join(packDirectory, file), bytes);
+  }
+  const item = {
+    id, storyUrl: 'https://example.org/story/' + id, bundleRef: 'private:' + id,
+    version: seed.version, archiveSha256: hash(archive), seedSha256: hash(seedBytes),
+    briefingSha256: hash(briefing),
+  };
+  return { packDirectory, archiveFile, item, seed, briefing };
+}
+
+async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), 'work-reader-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const configFile = path.join(root, 'lookup.json');
-  const archiveFile = path.join(root, 'release.zip');
-  const packDirectory = path.join(root, 'pack');
-  await mkdir(packDirectory);
-  const archive = 'Synthetic opaque archive fixture; not a ZIP reader test';
-  await writeFile(archiveFile, archive);
-  const source = 'Synthetic board decision supersedes the earlier rule.';
-  await writeFile(path.join(packDirectory, 'decision.txt'), source);
-  const seed = { format: 1, title: 'Synthetic task', version: 'v1', captured: '2026-11-30',
-    sources: [{ id: 'decision', coverage: 'complete', file: 'decision.txt', sha256: hash(source), locator: 'Decision section', revision: 'v1', url: 'https://example.org/decision' }],
-    claims: [{ id: 'c1', state: 'decision', text: 'Approved rule.', sources: ['decision'] }] };
-  const saveSeed = () => writeFile(path.join(packDirectory, 'seed.json'), JSON.stringify(seed));
-  await saveSeed();
-  await writeFile(path.join(packDirectory, 'briefing.md'), '# Synthetic task\n');
-  const item = id => ({ id, storyUrl: 'https://example.org/story', bundleRef: 'private:synthetic', version: 'v1', archiveSha256: hash(archive),
-    seedSha256: hash(JSON.stringify(seed)), briefingSha256: hash('# Synthetic task\n') });
-  const config = { format: 1, workItems: [item('SL-T-004'), item('ACME-T-091')] };
-  const save = () => writeFile(configFile, JSON.stringify(config));
-  await save();
-  const call = (workId = 'SL-T-004', sourceId) => resolve({ configFile, workId, packDirectory, archiveFile, sourceId });
-  assert.match((await call()).briefing, /Synthetic task/);
-  const opened = await call('SL-T-004', 'decision');
-  assert.equal(opened.evidence.excerpt, source);
-  assert.equal(opened.evidence.canonicalUrl, 'https://example.org/decision');
-  const otherPack = path.join(root, 'other-pack');
-  await mkdir(otherPack);
-  const otherArchive = path.join(root, 'other-release.zip');
-  const otherArchiveBytes = 'Second synthetic archive';
-  await writeFile(otherArchive, otherArchiveBytes);
-  const otherEvidence = 'Independent second project source';
-  await writeFile(path.join(otherPack, 'another.txt'), otherEvidence);
-  const otherSeed = { format: 1, title: 'Second project', version: 'v2', captured: '2026-11-29',
-    sources: [{ id: 'another', coverage: 'complete', file: 'another.txt', sha256: hash(otherEvidence),
-      locator: 'Independent source', revision: 'r2', url: 'https://example.org/other' }],
-    claims: [{ id: 'other-claim', state: 'observed', text: 'Separate work item.', sources: ['another'] }] };
-  await writeFile(path.join(otherPack, 'seed.json'), JSON.stringify(otherSeed));
-  await writeFile(path.join(otherPack, 'briefing.md'), '# Second project\n');
-  config.workItems[1].version = 'v2';
-  config.workItems[1].archiveSha256 = hash(otherArchiveBytes);
-  config.workItems[1].seedSha256 = hash(JSON.stringify(otherSeed));
-  config.workItems[1].briefingSha256 = hash('# Second project\n');
-  await save();
-  const second = await resolve({configFile, workId: 'ACME-T-091', packDirectory: otherPack, archiveFile: otherArchive, sourceId: 'another'});
-  assert.match(second.briefing, /Second project/);
-  assert.equal(second.evidence.excerpt, otherEvidence);
-  await assert.rejects(call('SL-T-999'), /Unconfigured/);
-  await assert.rejects(call('sl-t-004'), /exact work ID/);
-  await assert.rejects(call('SL-T-004', 'absent'), /Unknown source/);
-  const unavailableArchive = path.join(root, 'missing-release.zip');
-  await assert.rejects(resolve({configFile, workId:'SL-T-004', packDirectory, archiveFile:unavailableArchive}), /ENOENT/);
-  seed.claims[0].sources = ['absent'];
-  await saveSeed();
-  config.workItems[0].seedSha256 = hash(JSON.stringify(seed));
-  await save();
-  await assert.rejects(call(), /Claim refers to missing source/);
-  seed.claims[0].sources = ['decision'];
-  await saveSeed();
-  config.workItems[0].seedSha256 = hash(JSON.stringify(seed));
-  await save();
-  config.workItems.push(item('SL-T-004')); await save();
-  await assert.rejects(call(), /Duplicate configured/);
-  config.workItems.pop(); await save();
-  config.workItems[0].archiveSha256 = 'f'.repeat(64); await save();
-  await assert.rejects(call(), /Archive digest mismatch/);
-  config.workItems[0].archiveSha256 = hash(archive); await save();
-  config.workItems[0].version = 'v9'; await save();
-  await assert.rejects(call(), /version or format/);
-  config.workItems[0].version = 'v1'; await save();
-  await writeFile(path.join(packDirectory, 'decision.txt'), 'tampered');
-  await assert.rejects(call(), /Source digest mismatch/);
-  await writeFile(path.join(packDirectory, 'decision.txt'), source);
-  seed.sources[0].coverage = 'partial'; seed.sources[0].limitation = 'Some content not provided';
-  seed.claims[0].qualification = 'Outcome not verified';
-  await saveSeed();
-  await assert.rejects(call(), /Seed digest mismatch/);
-  config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
-  assert.equal((await call('SL-T-004','decision')).evidence.coverage, 'partial');
-  delete seed.claims[0].qualification; await saveSeed();
-  config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
-  await assert.rejects(call(), /qualification/);
-  seed.claims[0].qualification = 'Outcome not verified';
-  seed.sources[0].coverage = 'unavailable'; delete seed.sources[0].file; delete seed.sources[0].sha256;
-  await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
-  assert.equal((await call('SL-T-004','decision')).evidence.excerpt, null);
-  seed.sources[0].coverage = 'complete'; seed.sources[0].file = '../outside'; seed.sources[0].sha256 = hash(source);
-  await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
-  await assert.rejects(call(), /ENOENT|escapes pack/);
-  const outside = path.join(root, 'outside'); await writeFile(outside, source);
-  await assert.rejects(call(), /escapes pack/);
-  seed.sources[0].file = 'link.txt'; await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
+  const release = await makeRelease(root, primaryId, primarySeed(), {
+    'decision.txt': decisionText, 'observation.txt': observationText,
+  });
+  const config = { format: 1, workItems: [release.item] };
+  const saveConfig = () => writeFile(configFile, JSON.stringify(config));
+  const read = (sourceId, overrides = {}) => resolve({
+    configFile, workId: primaryId, packDirectory: release.packDirectory,
+    archiveFile: release.archiveFile, sourceId, ...overrides,
+  });
+  // An authorised curator can pin a semantically invalid seed. A matching digest
+  // therefore must not skip the same checks that apply when producing the pack.
+  async function repinSeed() {
+    const bytes = JSON.stringify(release.seed);
+    release.item.seedSha256 = hash(bytes);
+    await writeFile(path.join(release.packDirectory, 'seed.json'), bytes);
+    await saveConfig();
+  }
+  await saveConfig();
+  return { ...release, root, config, read, saveConfig, repinSeed };
+}
+
+test('routes exact IDs to independent releases and opens declared evidence', async t => {
+  const f = await fixture(t);
+  const secondId = 'ACME-T-091';
+  const separate = 'A different project release.';
+  const secondSeed = {
+    ...primarySeed(), title: 'Second project', version: 'v2',
+    sources: [source('another', separate)],
+    claims: [{ id: 'other', state: 'observed', text: separate, sources: ['another'] }],
+  };
+  const second = await makeRelease(f.root, secondId, secondSeed, { 'another.txt': separate });
+  f.config.workItems.push(second.item);
+  await f.saveConfig();
+
+  const first = await f.read('decision');
+  assert.equal(first.briefing, f.briefing);
+  assert.equal(first.evidence.excerpt, decisionText);
+  assert.equal(first.evidence.canonicalUrl, 'https://example.org/decision');
+  assert.equal(first.evidence.locator, 'decision section');
+  assert.equal(first.evidence.revision, 'r1');
+  const other = await f.read('another', {
+    workId: secondId, packDirectory: second.packDirectory, archiveFile: second.archiveFile,
+  });
+  assert.equal(other.briefing, second.briefing);
+  assert.equal(other.evidence.excerpt, separate);
+  await assert.rejects(f.read(undefined, { workId: 'SL-T-999' }), /unconfigured/i);
+  await assert.rejects(f.read(undefined, { workId: 'sl-t-004' }), /exact work ID/i);
+  await assert.rejects(f.read('absent'), /unknown source/i);
+  f.config.workItems.push(f.item);
+  await f.saveConfig();
+  await assert.rejects(f.read(), /duplicate configured/i);
+});
+
+test('requires a valid pin for each independently supplied release component', async t => {
+  for (const key of ['archiveSha256', 'seedSha256', 'briefingSha256']) {
+    await t.test(key, async t => {
+      const f = await fixture(t);
+      delete f.item[key];
+      await f.saveConfig();
+      await assert.rejects(f.read(), /digest|sha256|pin/i);
+      f.item[key] = 'wrong';
+      await f.saveConfig();
+      await assert.rejects(f.read(), /digest|sha256|pin/i);
+    });
+  }
+});
+
+test('a valid archive alone cannot authenticate substituted release files', async t => {
+  const f = await fixture(t);
+  const seedPath = path.join(f.packDirectory, 'seed.json');
+  await writeFile(seedPath, JSON.stringify({ ...f.seed, title: 'Another same-version pack' }));
+  await assert.rejects(f.read(), /seed digest mismatch/i);
+  await writeFile(seedPath, JSON.stringify(f.seed));
+  await writeFile(path.join(f.packDirectory, 'briefing.md'), '# Substituted briefing\n');
+  await assert.rejects(f.read(), /briefing digest mismatch/i);
+  await writeFile(path.join(f.packDirectory, 'briefing.md'), f.briefing);
+  await writeFile(path.join(f.packDirectory, 'decision.txt'), 'Altered excerpt');
+  await assert.rejects(f.read('observation'), /digest mismatch/i);
+});
+
+test('wrong release version, wrong archive and unavailable archive fail closed', async t => {
+  const f = await fixture(t);
+  await assert.rejects(f.read(undefined, { archiveFile: path.join(f.root, 'missing.zip') }), /ENOENT/);
+  f.item.version = 'v9';
+  await f.saveConfig();
+  await assert.rejects(f.read(), /version/i);
+  f.item.version = 'v1';
+  f.item.archiveSha256 = 'f'.repeat(64);
+  await f.saveConfig();
+  await assert.rejects(f.read(), /archive digest mismatch/i);
+});
+
+test('refuses pinned seeds with invalid metadata or claims', async t => {
+  const cases = [
+    ['capture date', s => { delete s.captured; }, /captured/i],
+    ['reviewer', s => { delete s.reviewedBy; }, /reviewedBy/i],
+    ['review date', s => { delete s.reviewedOn; }, /reviewedOn/i],
+    ['provenance locator', s => { delete s.sources[0].locator; }, /locator/i],
+    ['provenance revision', s => { delete s.sources[0].revision; }, /revision/i],
+    ['canonical URL', s => { s.sources[0].url = 'file:///local'; }, /url/i],
+    ['undeclared evidence', s => { s.claims[0].sources = ['absent']; }, /unknown source|missing source/i],
+    ['unknown claim state', s => { s.claims[0].state = 'authorised'; }, /state/i],
+    ['missing claim text', s => { s.claims[0].text = ''; }, /text/i],
+    ['missing successor', s => { s.claims[0].state = 'superseded'; s.claims[0].supersededBy = 'absent'; }, /supersed/i],
+    ['supersession cycle', s => { s.claims[0].state = 'superseded'; s.claims[0].supersededBy = 'rule'; }, /cycl/i],
+    ['non-decision successor', s => { s.claims[0].state = 'superseded'; s.claims[0].supersededBy = 'date'; }, /supersession|decision/i],
+  ];
+  for (const [label, change, reason] of cases) {
+    await t.test(label, async t => {
+      const f = await fixture(t);
+      change(f.seed);
+      await f.repinSeed();
+      await assert.rejects(f.read(), reason);
+    });
+  }
+});
+
+test('partially captured evidence requires a qualification; wholly unavailable support cannot settle a decision', async t => {
+  const f = await fixture(t);
+  const source = f.seed.sources[0];
+  const claim = f.seed.claims[0];
+  source.coverage = 'partial';
+  source.limitation = 'Some content not provided';
+  await f.repinSeed();
+  await assert.rejects(f.read(), /qualification/i);
+  claim.qualification = 'Outcome not verified.';
+  await f.repinSeed();
+  assert.equal((await f.read('decision')).evidence.coverage, 'partial');
+
+  source.coverage = 'unavailable';
+  delete source.file;
+  delete source.sha256;
+  await f.repinSeed();
+  await assert.rejects(f.read(), /evidence|unknown/i);
+  claim.state = 'unknown';
+  await f.repinSeed();
+  const unavailable = await f.read('decision');
+  assert.equal(unavailable.evidence.coverage, 'unavailable');
+  assert.equal(unavailable.evidence.excerpt, null);
+  assert.equal(unavailable.evidence.limitation, source.limitation);
+  assert.equal((await f.read('observation')).evidence.excerpt, observationText);
+});
+
+test('missing declared-present bytes invalidate the release even when opening unrelated evidence', async t => {
+  const f = await fixture(t);
+  await rm(path.join(f.packDirectory, 'decision.txt'));
+  for (const id of [undefined, 'decision', 'observation']) {
+    await assert.rejects(f.read(id), /missing|unreadable/i);
+  }
+});
+
+test('supplied paths outside a release are rejected', async t => {
+  const f = await fixture(t);
+  const outside = path.join(f.root, 'outside.txt');
+  const src = f.seed.sources[0];
+  src.file = '../outside.txt';
+  await f.repinSeed();
+  await assert.rejects(f.read(), /outside|escapes|relative path/i);
+  await writeFile(outside, decisionText);
+  await assert.rejects(f.read(), /outside|escapes/i);
   try {
-    await symlink(outside, path.join(packDirectory, 'link.txt'));
-    await assert.rejects(call(), /escapes pack/);
+    await symlink(outside, path.join(f.packDirectory, 'link.txt'));
   } catch (error) {
     if (error.code !== 'EPERM' || process.platform !== 'win32') throw error;
     t.diagnostic('Windows runner does not permit creating file symlinks; ../ traversal was checked');
+    return;
   }
+  src.file = 'link.txt';
+  await f.repinSeed();
+  await assert.rejects(f.read(), /outside|escapes/i);
 });

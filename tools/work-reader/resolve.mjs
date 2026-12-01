@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateSeed } from '../knowledge-pack/validate-seed.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const fail = message => { throw new Error(message); };
@@ -20,7 +21,9 @@ const confined = (root, candidate) => {
 async function containedFile(root, relative) {
   required(relative, 'relative source path');
   if (path.isAbsolute(relative)) fail('Absolute source path');
-  const actual = await realpath(path.resolve(root, relative));
+  const candidate = path.resolve(root, relative);
+  confined(root, candidate);
+  const actual = await realpath(candidate);
   confined(root, actual);
   if (!(await stat(actual)).isFile()) fail('Not a regular source file');
   return actual;
@@ -45,41 +48,39 @@ export async function resolve({ configFile, workId, packDirectory, archiveFile, 
   required(item.bundleRef, 'authorised bundle reference');
   required(item.version, 'pack version');
   sha(item.archiveSha256, 'archive digest');
+  if (!item.seedSha256 || !item.briefingSha256) {
+    fail('Incomplete release pins: the curator must pin seed.json and briefing.md from the verified release archive');
+  }
+  sha(item.seedSha256, 'seed digest');
+  sha(item.briefingSha256, 'briefing digest');
   if (!archiveFile || !packDirectory) fail('Verified archive and extracted pack are required');
   if (digest(await readFile(archiveFile)) !== item.archiveSha256) fail('Archive digest mismatch');
   const root = await realpath(packDirectory);
   if (!(await stat(root)).isDirectory()) fail('Pack is not a directory');
   const seedBytes = await readFile(await containedFile(root, 'seed.json'));
-  if (item.seedSha256 && digest(seedBytes) !== sha(item.seedSha256, 'seed digest')) fail('Seed digest mismatch');
+  if (digest(seedBytes) !== item.seedSha256) fail('Seed digest mismatch');
   const seed = parse(seedBytes);
   if (seed.format !== 1 || seed.version !== item.version) fail('Pack version or format mismatch');
-  if (!Array.isArray(seed.sources) || !Array.isArray(seed.claims)) fail('Invalid pack contents');
+  const { sources } = validateSeed(seed);
   const briefing = await readFile(await containedFile(root, 'briefing.md'));
-  if (item.briefingSha256 && digest(briefing) !== sha(item.briefingSha256, 'briefing digest')) fail('Briefing digest mismatch');
-  const sources = new Map();
-  for (const s of seed.sources) {
-    if (!s || typeof s.id !== 'string' || sources.has(s.id)) fail('Invalid or duplicate source ID');
-    if (!['complete', 'partial', 'unavailable'].includes(s.coverage)) fail('Invalid coverage: ' + s.id);
-    if (s.coverage !== 'unavailable') {
-      sha(s.sha256, 'digest for ' + s.id);
-      const bytes = await readFile(await containedFile(root, s.file));
-      if (digest(bytes) !== s.sha256) fail('Source digest mismatch: ' + s.id);
-    } else if (s.file !== undefined || s.sha256 !== undefined) fail('Unavailable source has bytes: ' + s.id);
-    if (s.coverage !== 'complete') required(s.limitation, 'limitation for ' + s.id);
-    sources.set(s.id, s);
-  }
-  const claims = new Map();
-  for (const c of seed.claims) {
-    if (!c || typeof c.id !== 'string' || claims.has(c.id)) fail('Invalid or duplicate claim ID');
-    if (!Array.isArray(c.sources) || !c.sources.length) fail('Claim has no sources: ' + c.id);
-    for (const sid of c.sources) if (!sources.has(sid)) fail('Claim refers to missing source: ' + sid);
-    if (c.sources.some(sid => sources.get(sid).coverage !== 'complete')) required(c.qualification, 'qualification for ' + c.id);
-    claims.set(c.id, c);
-  }
+  if (digest(briefing) !== item.briefingSha256) fail('Briefing digest mismatch');
   if (sourceId && !sources.has(sourceId)) fail('Unknown source ID: ' + sourceId);
-  const selected = sourceId ? sources.get(sourceId) : undefined;
-  const excerpt = selected?.coverage === 'unavailable' ? null : selected ?
-    (await readFile(await containedFile(root, selected.file), 'utf8')) : undefined;
+  const selected = sources.get(sourceId);
+  let excerpt = null;
+  for (const source of sources.values()) {
+    if (source.coverage === 'unavailable') continue;
+    let bytes;
+    try {
+      bytes = await readFile(await containedFile(root, source.file));
+    } catch (error) {
+      if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) {
+        fail('Declared excerpt missing or unreadable: ' + source.id + '. Check current access and extract the verified release again.');
+      }
+      throw error;
+    }
+    if (digest(bytes) !== source.sha256) fail('Source digest mismatch: ' + source.id);
+    if (source === selected) excerpt = bytes.toString('utf8');
+  }
   return {
     workId, storyUrl: item.storyUrl, version: seed.version, captured: seed.captured,
     bundleRef: item.bundleRef, verifiedArchiveSha256: item.archiveSha256,
