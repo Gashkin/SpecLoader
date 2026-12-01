@@ -33,21 +33,23 @@ async function capture(parent, pin) {
   return { root: path.dirname(file), version: seed.version, sources, claims };
 }
 
-async function evidence(pack, id, url) {
+async function evidence(pack, id, url, includeExcerpt = false) {
   const s = pack.sources.get(id);
   if (!s || s.coverage === 'unavailable') return null;
   if (s.url !== url || !['partial', 'complete'].includes(s.coverage) ||
       typeof s.revision !== 'string' || !s.revision || !/^[0-9a-f]{64}$/.test(s.sha256)) return null;
+  let bytes;
   try {
-    const bytes = await readFile(await containedFile(pack.root, s.file));
+    bytes = await readFile(await containedFile(pack.root, s.file));
     if (hash(bytes) !== s.sha256) return null;
   } catch {
     return null;
   }
-  return { revision: s.revision, sha256: s.sha256, coverage: s.coverage, url };
+  return { revision: s.revision, sha256: s.sha256, coverage: s.coverage, url,
+    ...(includeExcerpt ? { excerpt: bytes.toString('utf8') } : {}) };
 }
 
-export async function refresh(configFile, workId) {
+export async function refresh(configFile, workId, selection) {
   const config = JSON.parse(await readFile(configFile));
   check(config.format === 1 && /^[A-Z][A-Z0-9]*-[A-Z][A-Z0-9]*-\d{3,}$/.test(workId), 'Expected exact work ID');
   const item = index(config.workItems, 'work items').get(workId);
@@ -55,8 +57,19 @@ export async function refresh(configFile, workId) {
   const parent = await realpath(path.dirname(configFile));
   const baseline = await capture(parent, item.baseline);
   const candidate = await capture(parent, item.candidate);
+  const rules = index(item.sources, 'configured sources');
+  if (selection) {
+    check(['baseline', 'candidate'].includes(selection.capture), 'Unknown capture');
+    const rule = rules.get(selection.source);
+    check(rule?.access === 'read' && baseline.sources.has(selection.source), 'Evidence unavailable');
+    check(new URL(rule.url).protocol === 'https:', 'Expected authorised HTTPS locator');
+    const pack = selection.capture === 'baseline' ? baseline : candidate;
+    const source = await evidence(pack, rule.id, rule.url, true);
+    check(source, 'Evidence unavailable');
+    return { workId, capture: selection.capture, seedSha256: item[selection.capture].seedSha256, id: rule.id, ...source };
+  }
   const results = [];
-  for (const [id, rule] of index(item.sources, 'configured sources')) {
+  for (const [id, rule] of rules) {
     check(baseline.sources.has(id), 'Undeclared baseline source');
     check(['read', 'revoked', 'unavailable', 'conflicting'].includes(rule.access), 'Invalid access or evidence state');
     const claims = [...new Set([baseline, candidate].flatMap(pack =>
@@ -68,14 +81,17 @@ export async function refresh(configFile, workId) {
     check(new URL(rule.url).protocol === 'https:', 'Expected authorised HTTPS locator');
     const before = await evidence(baseline, id, rule.url);
     const after = await evidence(candidate, id, rule.url);
+    if (before) before.reference = { capture: 'baseline', source: id };
+    if (after) after.reference = { capture: 'candidate', source: id };
     let state = 'unresolved';
     let reason = 'Missing, inaccessible or unverifiable capture';
     if (before && after) {
-      if (before.coverage !== 'complete' || after.coverage !== 'complete') {
-        reason = 'Partial coverage';
-      } else if (before.sha256 !== after.sha256) {
+      if (before.sha256 !== after.sha256) {
         state = 'potentially-stale';
         reason = 'Captured bytes changed. Reassess dependent claims.';
+        if (before.coverage === 'partial' || after.coverage === 'partial') reason += ' Coverage is partial.';
+      } else if (before.coverage !== 'complete' || after.coverage !== 'complete') {
+        reason = 'Partial coverage';
       } else {
         state = 'matching-bytes';
         reason = 'Capture bytes match. This comparison covers only this source.';
@@ -91,9 +107,14 @@ export async function refresh(configFile, workId) {
       dependencies.get(id).push({ source: result.id, state: result.state });
     }
   }
-  const claims = Array.from(dependencies, ([id, evidence]) => ({
-    id, evidence, requiresReview: evidence.some(source => source.state !== 'matching-bytes')
-  }));
+  const compared = new Set(results.map(source => source.id));
+  const claims = Array.from(dependencies, ([id, evidence]) => {
+    const declared = new Set([baseline, candidate].flatMap(pack => pack.claims.get(id)?.sources ?? []));
+    const unchecked = [...declared].filter(source => !compared.has(source));
+    const requiresReview = evidence.some(source => source.state !== 'matching-bytes');
+    const assessment = requiresReview ? 'review-required' : unchecked.length ? 'incomplete' : 'compared-bytes-match';
+    return { id, evidence, unchecked, assessment };
+  });
   return { workId, claims, baseline: { version: baseline.version, seedSha256: item.baseline.seedSha256 },
     candidate: { version: candidate.version, seedSha256: item.candidate.seedSha256 }, sources: results,
     notice: 'Capture comparison only. Reassess flagged claims against authoritative evidence before changing any decision.' };
@@ -101,8 +122,8 @@ export async function refresh(configFile, workId) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    check(process.argv.length === 4, 'Usage: node refresh.mjs <private-comparison.json> <work-id>');
-    console.log(JSON.stringify(await refresh(process.argv[2], process.argv[3]), null, 2));
+    check([4, 6].includes(process.argv.length), 'Usage: node refresh.mjs <private-comparison.json> <work-id> [baseline|candidate <source-id>]');
+    console.log(JSON.stringify(await refresh(process.argv[2], process.argv[3], process.argv.length === 6 ? { capture: process.argv[4], source: process.argv[5] } : undefined), null, 2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

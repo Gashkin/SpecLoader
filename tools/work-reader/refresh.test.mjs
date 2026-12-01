@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { refresh } from './refresh.mjs';
@@ -24,6 +24,7 @@ test('refresh isolates dependencies, enforces access and retains both evidence r
         coverage: 'complete', sha256: hash(bytes) });
       seed.claims.push({ id: rule.id + '-claim', sources: [rule.id] });
     }
+    seed.claims.push({ id: 'shared', sources: ids });
     const raw = JSON.stringify(seed);
     await writeFile(path.join(root, stage, 'seed.json'), raw);
     item[stage] = { seed: stage + '/seed.json', seedSha256: hash(raw) };
@@ -36,13 +37,34 @@ test('refresh isolates dependencies, enforces access and retains both evidence r
   assert.deepEqual(await run(), first);
   const [changed, stable] = first.sources;
   assert.equal(changed.state, 'potentially-stale');
-  assert.deepEqual(changed.claims, ['decision-claim']);
+  assert.deepEqual(changed.claims, ['decision-claim', 'shared']);
   assert.equal(changed.before.revision, 'baseline');
   assert.equal(changed.after.url, sources[0].url);
   assert.equal(stable.state, 'matching-bytes');
+  for (const reference of [changed.before.reference, changed.after.reference]) {
+    const opened = await refresh(configFile, item.id, reference);
+    assert.equal(opened.excerpt, reference.capture);
+    assert.equal(opened.sha256, hash(opened.excerpt));
+  }
+  assert.equal(first.claims.find(claim => claim.id === 'shared').assessment, 'review-required');
+  item.sources = [sources[1]];
+  const incomplete = (await run()).claims.find(claim => claim.id === 'shared');
+  assert.equal(incomplete.assessment, 'incomplete');
+  assert.deepEqual(incomplete.unchecked, ['decision']);
+  item.sources = sources;
+  const seedPath = path.join(root, item.candidate.seed);
+  const seed = JSON.parse(await readFile(seedPath));
+  seed.sources[0].coverage = 'partial';
+  const raw = JSON.stringify(seed);
+  await writeFile(seedPath, raw);
+  item.candidate.seedSha256 = hash(raw);
+  const partial = (await run()).sources[0];
+  assert.equal(partial.state, 'potentially-stale');
+  assert.match(partial.reason, /partial/);
   for (const access of ['conflicting', 'revoked', 'unavailable']) {
     sources[0].access = access;
-    assert.deepEqual((await run()).sources[0], { id: 'decision', claims: ['decision-claim'], state: 'unresolved', reason: access });
+    assert.deepEqual((await run()).sources[0], { id: 'decision', claims: ['decision-claim', 'shared'], state: 'unresolved', reason: access });
+    await assert.rejects(refresh(configFile, item.id, changed.before.reference), /Evidence unavailable/);
   }
   sources[0].access = 'read';
   await rm(path.join(root, 'candidate', 'decision'));
