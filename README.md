@@ -21,3 +21,7 @@ No credentials, tokens, passwords or environment-specific secrets belong in this
 ## Knowledge packs
 
 [Replay a knowledge pack](tools/knowledge-pack/README.md) from a reviewed seed and frozen source excerpts.
+
+## ChatGPT Work task briefings
+
+[Request and traverse a released task briefing](tools/work-reader/README.md) using an authorised private exact-ID lookup. The reader guide covers one-time Work project setup, synthetic routing checks, evidence expansion and the separate fresh-session demonstration gate. No real private packs are committed here.

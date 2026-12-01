@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "workItems": [
+    {
+      "id": "EX-T-001",
+      "storyUrl": "https://example.org/stories/EX-T-001",
+      "bundleRef": "synthetic-example-only",
+      "version": "example-v1",
+      "archiveSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "seedSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "briefingSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ]
+}
