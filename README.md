@@ -18,6 +18,8 @@ Changes are developed on short-lived branches and proposed through pull requests
 
 No credentials, tokens, passwords or environment-specific secrets belong in this repository.
 
+[Engineering assurance policy](docs/engineering/assurance.md) and [worked examples](docs/engineering/assurance-examples.md) describe approved quality, evidence, review and merge requirements. The policy does not itself enforce CI; see SL-T-003 for automation.
+
 ## Knowledge packs
 
 [Replay a knowledge pack](tools/knowledge-pack/README.md) from a reviewed seed and frozen source excerpts.
