@@ -17,7 +17,7 @@ const confined = (root, candidate) => {
   const relative = path.relative(root, candidate);
   if (relative === '' || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) fail('Path escapes pack');
 };
-async function containedFile(root, relative) {
+export async function containedFile(root, relative) {
   required(relative, 'relative source path');
   if (path.isAbsolute(relative)) fail('Absolute source path');
   const actual = await realpath(path.resolve(root, relative));
