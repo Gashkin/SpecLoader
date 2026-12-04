@@ -38,13 +38,15 @@ These are **reasoned examples**, not reports of executed checks, independent rev
 
 **Before work:** The initial contract must explicitly identify the High risk, write scope and operation-level permissions, project authority, relevant risk-domain approvals, assurance plan and recovery boundaries. Ger confirms before any implementation. Risk-domain approvers, where required, must act both pre-implementation and pre-merge; an AI review is not an approval substitute.
 
-| High-risk assurance area | Applicable plan and evidence |
-| --- | --- |
-| 1. Broader/deeper automated tests | Tests for allowed and denied writes, idempotency, invalid input, concurrent/changed base, failure recovery and immutable approval decisions; negative paths are material |
-| 2. Security and privacy | Least privilege, repository/identity scope, secret and private-evidence handling, injection/authority confusion, credential exposure and validated dependency findings; authorised domain review where mapped |
-| 3. Integration/end-to-end | Exercise permitted real integration behaviour safely against an authorised test target; check that a write and read-back match, and that failures are surfaced rather than invented |
-| 4. Architecture/design | Review capability boundaries, project choice of policy, authentication/permissions, observability and interaction with external GitHub tools rather than replacing them |
-| 5. Recovery/rollback/data integrity | Verify failed or partial operations, conflicting heads, retry safety, revert paths, evidence continuity and owner-controlled rollback |
+In this example, the project assigns write-permission and data-handling decisions to its security owner, and rollback decisions to its repository owner. A real contract records its own authorised role assignments. Ger confirms the plan before execution and decides acceptance after reviewing the evidence. The independent GPT reviewer examines the evidence across all five areas.
+
+| Applicable area | Evidence owner and expected evidence | Additional domain approval in this example |
+| --- | --- | --- |
+| Broader automated tests | The implementer supplies results for permitted and denied writes, conflicts, retries and partial failures. | No additional domain approval. The reviewer checks that tests cover the agreed risks. |
+| Security and privacy | The implementer records identity, write scope and private-data handling, with evidence of a denied operation. | The security owner approves the permission boundary before execution and confirms the delivered permissions and evidence before merge. |
+| Integration | The implementer records a permitted write, read-back and failed write on the authorised test repository. | No additional domain approval for the test. The security owner's approved permission boundary applies. |
+| Architecture and design | The technical lead records how the design preserves project authority and delegates Git operations. | No additional domain approval. The reviewer checks the design against the contract. |
+| Recovery and data integrity | The implementer records the starting state, partial failure, retry and verified recovery. | The repository owner approves the recovery plan before execution and evaluates the recovery evidence before merge. |
 
 **Expected outcome:** Every area has an explicit applicability judgement, owner/approver and evidence or authorised non-applicability. Merely listing the five headings is not proof; a missing material area or approval blocks acceptance. The independent technical review remains separate from Ger's final decision.
 
@@ -88,7 +90,7 @@ Acceptance evidence to collect on the **actual** PR:
 - Confirm policy text matches the currently authoritative D-006/D-007 decisions, particularly the 26 November replacement of the Copilot/bootstrap/approving-review mechanism with one fresh-context GPT review and owner disposition.
 - Check every control's applicability, evidence source and failure outcome; check the five scenario types above including expiry/debt and changed head/base.
 - Inspect Markdown navigation from the root README and between policy/examples.
-- Run the existing applicable GitHub repository-structure and knowledge-pack checks on the exact new PR revision, recording actual outcomes and limitations. A green check does not validate policy semantics.
+- Run all applicable configured checks, including repository structure, knowledge-pack replay and Work reader routing. Record whether each checked out the PR head or the integration revision. A green check does not validate policy semantics.
 - Have the **implementer trigger** one separate fresh-context GPT independent review of contract, change, technical risks and actual evidence; retain reviewed head/base, verdict, findings, limitations and disposition.
 - Reconcile target-branch freshness, obtain Ger's separate acceptance/merge, then record actual post-merge integration evidence.
 
