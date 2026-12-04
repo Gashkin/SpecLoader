@@ -37,3 +37,34 @@ Mapping schema v1: `{ "format":1, "workItems":[{"id":"SL-T-004","storyUrl":"http
 - Boundary cases: unknown/duplicate IDs, missing/inaccessible bundle, wrong version/digest, invalid references, partial/unavailable source; second configured ID with a **different source set and pack**, without code changes. Run synthetic tests in Windows Actions and retain exact PR revision evidence. Do not publish the real pack or answer key.
 - Fair comparison: separate fresh sessions, same bounded questions and comparable source revisions. Baseline gets a maintained current-state index plus direct source access, Work arm gets T-007 lookup. Record correctness, errors, repeat questions, sources opened, interventions, rework and setup/upkeep for both. Counts are *proxies*. Only report elapsed time or usage when observed; tie/regression is acceptable.
 - One story PR and one independent fresh-context GPT reviewer under current D-006, followed by implementation-owner disposition and current-head verification. **Synthetic CI success does not satisfy the live Work-session acceptance criterion.** Ger alone grants Product Owner acceptance and merge.
+
+## Refresh a task briefing on request
+
+For **Refresh the briefing for <work ID>**, use the active private reader setup and its curator-approved comparison file. Obtain current access decisions before opening any evidence. If the setup, comparison, or permissions are missing, report that limitation. Never discover substitutes. With the authorised files available in Work, run:
+
+```
+node tools/work-reader/refresh.mjs <private-comparison.json> SL-T-004
+```
+
+The curator extracts the two authorised releases into separate private directories under the comparison file, verifies their identities and pins the digest of each released seed. A controlled candidate for a demonstration must be labelled as such. The comparison file is a trusted permission and identity mapping, separate from the captured documents. Example shape (replace placeholder hashes with actual SHA-256 values):
+
+```json
+{"format":1,"workItems":[{"id":"SL-T-004",
+  "baseline":{"seed":"before/seed.json","seedSha256":"<baseline digest>"},
+  "candidate":{"seed":"after/seed.json","seedSha256":"<candidate digest>"},
+  "sources":[{"id":"decision","url":"https://example.org/decision","access":"read"}]}]}
+```
+
+Supported source type is a frozen file excerpt declared in the seed. Compare only explicitly configured source IDs. Use read only when both historical and candidate captures may be inspected and disclosed. Set revoked, unavailable or conflicting to report an unresolved dependency without opening either excerpt. If the seeds themselves cannot be inspected under current permissions, stop before invoking the helper.
+
+Show both capture identities, revision links and affected claim IDs in Work. Report matching bytes narrowly. If any dependency of a claim is stale or unresolved, retain that qualification in the briefing. Unchecked sources stay outside the assessment. Preserve the baseline pack as history. Reassessment is a separate human step: link the authoritative decision explicitly replacing its predecessor and both permitted rationales before marking a conclusion superseded. No change in this report grants approval or updates the pack.
+
+Each accessible result includes a reference with `capture`, `source` and `seedSha256`. To open the exact excerpt, copy all three values from that reference into the command:
+
+```
+node tools/work-reader/refresh.mjs <active-private-comparison.json> SL-T-004 <capture> <source> <seedSha256>
+```
+
+The reader rechecks current access and the pinned capture on each open. If the active mapping has moved, it reports a stale reference. A curator can make the original pinned capture available again under current permissions. For a report created by the earlier reader, copy `baseline.seedSha256` or `candidate.seedSha256` from that original report. If the original pin is unavailable, run a new comparison and treat it as a new result.
+
+A baseline excerpt remains accessible under its current read rule if the candidate is missing. A candidate lookup also needs the baseline seed to verify that the source belongs to the comparison scope. Use the canonical URL separately for the live source.
