@@ -61,7 +61,7 @@ node tools/task-usage/estimate.mjs ../private/close.json ../private/03-closed.js
 node tools/task-usage/estimate.mjs ../private/next-plan.json ../private/next-receipt.json --history ../private/03-closed.json
 ```
 
-For a task that finishes as planned, close directly from the plan. Later estimates can consume comparable completed receipts with repeated `--history` flags. Keep the receipt chain with the task and compare matching units. For a required review, record the independent review evidence before declaring the task achieved.
+For a task that finishes as planned, close directly from the plan. Later estimates can consume comparable completed receipts with repeated `--history` flags. Keep the receipt chain with the task and compare matching units. If the reviewer has already started, supply `reviewStartedEvidence`, count its launch in the cumulative workers reading, and reserve its remaining verification. Use `reviewEvidence` for the completed independent review before declaring the task achieved. A required review carries forward on every revision.
 
 ## Using the figures
 
@@ -80,3 +80,5 @@ node tools/task-usage/estimate.mjs tools/task-usage/implementation.example.json 
 ```
 
 The example totals 25,000 uncached input, 20,000 cached input and 5,000 output tokens in its typical scenario. Replace the illustrative quantities with your own assumptions or collect comparable runs. The command does not apply billing rates to tokens.
+
+When a total is unknown, `forecastFloor` records the minimum supported by the current allocations and prior measurements. The allowance can already be exceeded on that evidence. For example, 4 reads already measured plus 3 committed and 2 remaining require at least 9 reads even if the latest counter is unavailable. Whole-task history cannot determine the missing portion of a partially specified role budget.

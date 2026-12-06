@@ -139,3 +139,75 @@ test('the published implementation example counts each role and token category o
   assert.deepEqual(['inputTokens', 'cachedInputTokens', 'outputTokens'].map(k => r.forecast.high[k]), [60000, 80000, 12000]);
   assert.equal(r.forecast.typical.credits, null);
 });
+
+test('an in-flight reviewer is counted once and missing readings preserve the measured floor', t => {
+  const run = workspace(t);
+  const taskId = 'in-flight';
+  run({ operation: 'plan', taskClass: 'bounded-implementation', taskId, scope: { modules: 1 } }, 'p');
+  const pending = { reviewer: { typical: { verifications: 1 }, high: { verifications: 1 } } };
+  const revise = {
+    operation: 'revise', taskId, reason: 'Reviewer started; checking final evidence.',
+    reviewStartedEvidence: 'Independent reviewer started.',
+    observed: { workers: count(1), reads: count(5), verifications: count(1) },
+    committed: pending, remaining: {},
+  };
+  const r = run(revise, 'r', [['--previous', 'p']]);
+  assert.equal(r.forecast.typical.workers, 1);
+  assert.equal(r.forecast.typical.verifications, 2);
+  const missing = run({ ...revise, observed: {} }, 'r2', [['--previous', 'r']]);
+  assert.equal(missing.forecast.typical.reads, null);
+  const invalid = { ...closed(taskId), reviewEvidence: 'Independent review completed.', observed: { reads: count(4) } };
+  assert.equal(run(invalid, 'lower', [['--previous', 'r2']], false), null);
+  assert.equal(run({ ...invalid, observed: { workers: count(0) } }, 'zero', [['--previous', 'r2']], false), null);
+});
+
+test('whole-task history cannot hide a known role budget when another role has unknown usage', t => {
+  const run = workspace(t);
+  const history = [];
+  function plan(taskId, inputTokens) {
+    return {
+      operation: 'plan', taskClass: 'bounded-implementation', taskId, scope: { modules: 1 }, settings,
+      allocations: { parent: { typical: { inputTokens }, high: { inputTokens } } },
+      allowance: { unit: 'inputTokens', limit: 100, checkpoint: 'Save the patch and pending review.' },
+    };
+  }
+  for (const id of ['case-a', 'case-b', 'case-c']) {
+    run(plan(id, 5), id + 'p');
+    run({ ...closed(id), observed: { inputTokens: count(10), workers: count(1), verifications: count(1) },
+      reviewEvidence: 'Independent review complete.' }, id + 'c', [['--previous', id + 'p']]);
+    history.push(['--history', id + 'c']);
+  }
+  const r = run(plan('larger', 1000), 'p', history);
+  assert.equal(r.calibration.units.inputTokens.sampleCount, 3);
+  assert.equal(r.forecast.typical.inputTokens, null);
+  assert.equal(r.forecastFloor.typical.inputTokens, 1000);
+  assert.equal(r.allowance.status, 'exceeds');
+});
+
+test('missing a later reading cannot erase the measured minimum plus outstanding work', t => {
+  const run = workspace(t);
+  const taskId = 'later-gap';
+  run({ ...lookup(taskId), allowance: { unit: 'reads', limit: 6, checkpoint: 'Save source pointers.' } }, 'p');
+  const role = reads => ({ typical: { reads }, high: { reads } });
+  const revise = { operation: 'revise', taskId, reason: 'Extra sources', observed: { reads: count(4) }, remaining: { parent: role(1) } };
+  run(revise, 'r', [['--previous', 'p']]);
+  const r = run({ ...revise, observed: {}, committed: { worker: role(3) }, remaining: { parent: role(2) } }, 'r2', [['--previous', 'r']]);
+  assert.equal(r.forecast.typical.reads, null);
+  assert.equal(r.forecastFloor.typical.reads, 9);
+  assert.equal(r.allowance.status, 'exceeds');
+});
+
+test('split review reservations work, and review evidence cannot contradict a zero reading', t => {
+  const run = workspace(t);
+  const taskId = 'split';
+  run({ operation: 'plan', taskClass: 'bounded-implementation', taskId, scope: { modules: 1 } }, 'p');
+  const same = values => ({ typical: values, high: values });
+  const r = run({ operation: 'revise', taskId, reason: 'Booked the reviewer; verification is still outstanding.',
+    observed: { workers: count(0), verifications: count(0) },
+    committed: { reviewer: same({ workers: 1 }) }, remaining: { reviewer: same({ verifications: 1 }) } }, 'r', [['--previous', 'p']]);
+  assert.equal(r.forecast.typical.workers, 1);
+  assert.equal(r.forecast.typical.verifications, 1);
+  for (const zero of ['workers', 'verifications']) {
+    assert.equal(run({ ...closed(taskId), observed: { [zero]: count(0) }, reviewEvidence: 'Claims the review completed.' }, zero, [['--previous', 'r']], false), null);
+  }
+});

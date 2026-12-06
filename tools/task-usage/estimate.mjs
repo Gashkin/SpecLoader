@@ -112,9 +112,23 @@ function sumAllocations(parts) {
   });
   return scenario(sumBand('typical'), sumBand('high'));
 }
-function requireReview(...groups) {
-  requireThat(groups.some(group => group.reviewer?.typical.workers >= 1 && group.reviewer?.typical.verifications >= 1),
+// Sum known contributions even when a whole-task resource total is unavailable.
+function allocationFloor(parts, band, unit) {
+  return quantity(Object.values(parts).reduce((sum, role) => sum + (role[band][unit] ?? 0), 0), unit);
+}
+function rangeFloor(fn) {
+  return scenario(metrics(unit => fn('typical', unit)), metrics(unit => fn('high', unit)));
+}
+function requireReview(groups, started = false) {
+  const reserved = unit => groups.reduce((sum, group) => sum + (group.reviewer?.typical[unit] ?? 0), 0);
+  requireThat((started || reserved('workers') >= 1) && reserved('verifications') >= 1,
     'Reserve an independent reviewer worker and verification, or provide completed reviewEvidence');
+}
+function completedReview(evidence, observed) {
+  label(evidence, 'reviewEvidence');
+  for (const unit of ['workers', 'verifications']) {
+    requireThat(attributed(observed, unit) !== 0, 'Completed independent review conflicts with zero observed ' + unit);
+  }
 }
 function observations(value, floors = {}) {
   keys(value, units, 'observed');
@@ -137,7 +151,7 @@ function readings(request, previous) {
   const observedFloors = metrics(unit => attributed(observed, unit) ?? floors[unit] ?? null);
   return { observed, observedFloors };
 }
-function checkAllowance(value, forecast, floors = {}) {
+function checkAllowance(value, forecast, floors = {}, forecastFloor = {}) {
   if (value == null) return null;
   keys(value, ['unit', 'limit', 'checkpoint'], 'allowance');
   const { unit, limit, checkpoint } = value;
@@ -145,10 +159,9 @@ function checkAllowance(value, forecast, floors = {}) {
   quantity(limit, unit);
   label(checkpoint, 'safe checkpoint');
   let status = 'unknown';
-  if (floors[unit] != null && floors[unit] > limit) status = 'exceeds';
-  else if (forecast.typical[unit] !== null && forecast.high[unit] !== null) {
-    status = forecast.typical[unit] > limit ? 'exceeds' : forecast.high[unit] > limit ? 'at-risk' : 'within';
-  }
+  if (Math.max(floors[unit] ?? 0, forecastFloor.typical?.[unit] ?? 0, forecast.typical[unit] ?? 0) > limit) status = 'exceeds';
+  else if (Math.max(forecastFloor.high?.[unit] ?? 0, forecast.high[unit] ?? 0) > limit) status = 'at-risk';
+  else if (forecast.typical[unit] !== null && forecast.high[unit] !== null) status = 'within';
   return { unit, limit, checkpoint, status };
 }
 function allowanceInput(allowance) {
@@ -164,10 +177,16 @@ function receiptHeader(r) {
   scopeDrivers(r.scope);
   runSettings(r.settings);
   requireThat(typeof r.requiredReview === 'boolean' && Number.isSafeInteger(r.revision) && r.revision >= 1, 'Invalid receipt header');
+  requireThat(typeof r.mixedSettings === 'boolean' && Array.isArray(r.routeRoles) && r.routeRoles.every(role => roles.includes(role)), 'Invalid receipt route');
   requireThat(r.taskClass !== 'bounded-implementation' || r.requiredReview, 'Invalid implementation review requirement');
   for (const band of ['typical', 'high']) {
     keys(r.forecast?.[band], units, 'receipt forecast');
     for (const unit of units) if (r.forecast[band][unit] !== null) quantity(r.forecast[band][unit], unit);
+  }
+  if (r.stage !== 'plan') {
+    keys(r.observedFloors, units, 'receipt observedFloors');
+    for (const unit of units) if (r.observedFloors[unit] !== null) quantity(r.observedFloors[unit], unit);
+    observations(r.observed, r.observedFloors);
   }
   return r;
 }
@@ -225,7 +244,7 @@ function plan(request, history) {
   requireThat(Object.hasOwn(parts, 'parent'), 'Plan needs a parent allocation');
   if (requiredReview) {
     parts.reviewer ??= review();
-    requireReview(parts);
+    requireReview([parts]);
   }
   const assumptions = request.assumptions ?? [];
   requireThat(Array.isArray(assumptions), 'assumptions must be an array');
@@ -236,30 +255,40 @@ function plan(request, history) {
   r.scenarioForecast = sumAllocations(parts);
   r.calibration = calibration(history, r);
   const reserve = sumAllocations(requiredReview ? { reviewer: parts.reviewer } : {});
+  // Only caller allocations and required review are binding floors for the typical case.
+  r.forecastFloor = rangeFloor((band, unit) => allocationFloor(
+    band === 'high' || request.allocations ? parts : requiredReview ? { reviewer: parts.reviewer } : {}, band, unit));
   const forecastBand = band => metrics(unit => {
     const base = r.scenarioForecast[band][unit];
     const sample = r.calibration.units[unit];
     if (sample.sampleCount < 3) return base;
+    // Whole-task history cannot price an unknown role on top of a specified role budget.
+    if (base === null && Object.values(parts).some(role => Object.hasOwn(role[band], unit))) return null;
     // History may lower a default typical scenario. Keep explicit plans, the high scenario and required review funded.
     const floor = band === 'high' || request.allocations ? base : reserve[band][unit];
     return Math.max(floor ?? 0, sample[band]);
   });
   r.forecast = scenario(forecastBand('typical'), forecastBand('high'));
-  r.allowance = checkAllowance(request.allowance, r.forecast);
+  r.allowance = checkAllowance(request.allowance, r.forecast, {}, r.forecastFloor);
   return r;
 }
 
 function revise(request, previous) {
-  keys(request, ['operation', 'taskId', 'reason', 'scope', 'settings', 'requiredReview', 'observed', 'remaining', 'committed', 'reviewEvidence', 'allowance'], 'revise');
+  keys(request, ['operation', 'taskId', 'reason', 'scope', 'settings', 'requiredReview', 'observed', 'remaining', 'committed', 'reviewStartedEvidence', 'reviewEvidence', 'allowance'], 'revise');
   const reason = label(request.reason, 'revision reason');
   const { observed, observedFloors } = readings(request, previous);
   const committed = allocations(request.committed ?? {});
   const remaining = allocations(request.remaining);
   const reviewEvidence = request.reviewEvidence ?? previous.reviewEvidence;
-  if (reviewEvidence != null) label(reviewEvidence, 'reviewEvidence');
+  if (reviewEvidence != null) completedReview(reviewEvidence, observed);
   const requiredReview = request.requiredReview ?? previous.requiredReview;
   requireThat(typeof requiredReview === 'boolean' && (!previous.requiredReview || requiredReview), 'A revision must retain required review');
-  if (requiredReview && !reviewEvidence) requireReview(committed, remaining);
+  const reviewStartedEvidence = request.reviewStartedEvidence ?? previous.reviewStartedEvidence;
+  if (reviewStartedEvidence != null) {
+    label(reviewStartedEvidence, 'reviewStartedEvidence');
+    requireThat(attributed(observed, 'workers') !== 0, 'Started independent review conflicts with zero observed workers');
+  }
+  if (requiredReview && !reviewEvidence) requireReview([committed, remaining], Boolean(reviewStartedEvidence));
   const settings = runSettings(request.settings ?? previous.settings);
   const mixedSettings = previous.mixedSettings || canonical(settings) !== canonical(previous.settings);
   const routeRoles = [...new Set([...previous.routeRoles, ...Object.keys(committed), ...Object.keys(remaining)])].sort();
@@ -270,10 +299,13 @@ function revise(request, previous) {
     return values.includes(null) ? null : quantity(values.reduce((sum, n) => sum + n, 0), unit);
   });
   const forecast = scenario(totalBand('typical'), totalBand('high'));
+  const forecastFloor = rangeFloor((band, unit) => quantity((observedFloors[unit] ?? 0) +
+    allocationFloor(committed, band, unit) + allocationFloor(remaining, band, unit), unit));
   return { ...previous, scope: scopeDrivers(request.scope ?? previous.scope), settings, mixedSettings, requiredReview, routeRoles, reason,
     initialForecast: previous.initialForecast ?? previous.forecast, previousForecast: previous.forecast,
-    observed, observedFloors, committed, commitments, remaining, remainingForecast, reviewEvidence: reviewEvidence ?? null, forecast,
-    allowance: checkAllowance(request.allowance ?? allowanceInput(previous.allowance), forecast, observedFloors) };
+    observed, observedFloors, committed, commitments, remaining, remainingForecast, forecastFloor, reviewStartedEvidence: reviewStartedEvidence ?? null,
+    reviewEvidence: reviewEvidence ?? null, forecast,
+    allowance: checkAllowance(request.allowance ?? allowanceInput(previous.allowance), forecast, observedFloors, forecastFloor) };
 }
 function close(request, previous) {
   keys(request, ['operation', 'taskId', 'observed', 'outcome', 'varianceReason', 'reviewEvidence'], 'close');
@@ -283,7 +315,7 @@ function close(request, previous) {
   label(outcome.evidence, 'outcome evidence');
   const varianceReason = label(request.varianceReason, 'variance reason');
   const reviewEvidence = request.reviewEvidence ?? previous.reviewEvidence;
-  if (reviewEvidence != null || (outcome.achieved && previous.requiredReview)) label(reviewEvidence, 'reviewEvidence');
+  if (reviewEvidence != null || (outcome.achieved && previous.requiredReview)) completedReview(reviewEvidence, observed);
   const reconciliation = metrics(unit => {
     const estimatedTypical = previous.forecast.typical[unit];
     const estimatedHigh = previous.forecast.high[unit];
