@@ -26,7 +26,7 @@ No credentials, tokens, passwords or environment-specific secrets belong in this
 
 ## ChatGPT Work task briefings
 
-[Request and traverse a released task briefing](tools/work-reader/README.md) using an authorised private exact-ID lookup. The reader guide covers one-time Work project setup, synthetic routing checks, evidence expansion and the separate fresh-session demonstration gate. No real private packs are committed here.
+[Request and traverse a released task briefing](tools/work-reader/README.md) using an authorised private exact-ID lookup. Start with the [repository Work reader entry point](SpecLoader_Work_Reader_Setup.md) to locate the existing private setup through authorised saved-file access without manually attaching it to each project. The reader guide covers one-time Work project setup, synthetic routing checks, evidence expansion and the separate fresh-session demonstration gate. No real private packs are committed here.
 
 ## Task usage estimates
 
