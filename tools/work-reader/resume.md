@@ -1,6 +1,6 @@
 # Resume a task within a context budget
 
-In the SpecLoader Work project, say **Resume <work ID>**. The coordinator finds one private checkpoint for that exact ID, checks the authorities for its claims and reports the supported next action. A resume is a read operation. Execution, acceptance and merge still use the project's normal approvals.
+In the SpecLoader Work project, say **Resume <work ID>**. The coordinator finds one private checkpoint for that exact ID, checks the authorities for its claims and reports the supported next action. A resume is a read operation. Execution, acceptance and merge still use the project's normal approvals. For a simple status question that needs no saved task state, use a direct lookup of the named fields. Opening a checkpoint has a fixed cost.
 
 ## Capture at a useful stopping point
 
@@ -46,6 +46,8 @@ text(result.text); // Save metrics privately if needed.
 ```
 
 With a Node 22 host, import the same named exports normally and supply its authenticated read bindings. Start a new bindings instance on each resume. Only `result.text` enters the model conversation. The allowance caps the UTF-8 size of that projection. The helper also measures the checkpoint and selected fields processed inside the host; connector transport, overall conversation tokens and billing need separate measurement. A limited or missing result identifies the next read or permission check that could unblock it. Under a zero-byte allowance, use the out-of-band partial status.
+
+If a partial answer identifies a claim number, a request such as **Recheck claim 2 for SL-T-999** uses the same recipe with `claimNumber: 2` in the `resumeWork` call. Read only that field and its source prerequisites. The result remains partial. A proposed next action requires resuming the whole checkpoint. When capturing a material limitation, preserve the authority's supported wording. A later receipt must independently verify it before the qualified claim can be shown.
 
 ## Supported sources and evidence
 

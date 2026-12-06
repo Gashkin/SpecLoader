@@ -48,14 +48,14 @@ function fileFixture(name, value, version = '2') {
   return { tools, item };
 }
 
-function fixture() {
-  const checkpoint = createCheckpoint({ workId, claims: [
+function fixture(editClaims = claims => claims) {
+  const checkpoint = createCheckpoint({ workId, claims: editClaims([
     ['question', 'Notion', rowURL, 'resumeQuestion', 'mutable', 'Ready', 'OLD QUESTION'],
     ['answer', 'GitHub', prURL, 'state', 'mutable', head + ':open:false', 'open'],
     ['answer', 'GitHub Actions', jobURL, 'conclusion', 'pinned', head, 'success'],
     ['open', 'Notion', rowURL, 'Status', 'mutable', 'Ready', 'OLD STATUS'],
     ['next', 'Notion', rowURL, 'nextAction', 'mutable', 'Ready', 'OLD NEXT'],
-  ].map(([role, authority, locator, field, kind, revision, value]) => ({ role, authority, locator, field, kind, revision, value, capturedAt: time })) });
+  ].map(([role, authority, locator, field, kind, revision, value]) => ({ role, authority, locator, field, kind, revision, value, capturedAt: time }))) });
   const { tools, item } = fileFixture(`SpecLoader-Resume-${workId}.json`, checkpoint);
   const row = { url: rowURL, 'Work ID': workId, Status: 'In Verification', 'GitHub Link': prURL };
   const pr = { url: prURL, title: workId + ': bounded task', number: 3, state: 'closed', merged: true, head_sha: head };
@@ -172,4 +172,48 @@ test('normal entry binds the active project and shares a listing only within one
     assert.equal(listings, invocation);
   }
   await assert.rejects(openWorkResume({ tools: story.tools, repository: 'another/project', workId }));
+});
+
+
+test('derived fields identify their rule and source, and verified source facts retain their limits', async () => {
+  const { bindings, pr } = fixture();
+  pr.state = 'open';
+  pr.merged = false;
+  const result = await resumeWork({ ...bindings, workId, allowanceBytes: 5000, sha256 });
+  assert.equal(result.status, 'complete');
+  const records = result.text.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line));
+  const byField = Object.fromEntries(records.map(row => [row.field, row]));
+  assert.match(byField.resumeQuestion.derivedBy, /SpecLoader.*Notion Work ID and Status/);
+  assert.match(byField.nextAction.derivedBy, /SpecLoader.*Notion Status/);
+  assert.match(byField.nextAction.limitation, /does not establish readiness/);
+  assert.match(byField.state.limitation, /Product acceptance is recorded separately/);
+  assert.match(byField.conclusion.limitation, /only this job at the stated commit/);
+});
+
+test('acceptance question requires the linked PR and material job regardless of claim order', async () => {
+  for (const change of ['no-job', 'no-pr', 'no-status', 'closed', 'failure', 'neutral', 'skipped', 'incomplete', 'wrong-role', 'old-head']) {
+    const { bindings, tools, pr } = fixture(claims => {
+      if (change === 'no-job') claims = claims.filter(c => c.authority !== 'GitHub Actions');
+      if (change === 'no-status') claims = claims.filter(c => c.field !== 'Status');
+      if (change === 'no-pr') claims = claims.filter(c => c.authority !== 'GitHub');
+      if (change === 'wrong-role') claims.find(c => c.field === 'Status').role = 'question';
+      if (['failure', 'neutral', 'skipped'].includes(change)) claims.find(c => c.field === 'conclusion').value = change;
+      return claims.reverse();
+    });
+    if (change === 'closed') pr.merged = false;
+    if (['failure', 'neutral', 'skipped', 'incomplete'].includes(change)) tools[jobs] = async () => ({ jobs: [{
+      id: 88, run_id: 77, status: change === 'incomplete' ? 'in_progress' : 'completed', conclusion: change === 'incomplete' ? null : change,
+    }] });
+    if (change === 'old-head') {
+      pr.head_sha = 'd'.repeat(40);
+      tools[fetchPage] = async () => ({ id: rowURL.split('/').pop(), text: `<ancestor-path><parent-data-source url="${board}"/></ancestor-path>\n<content>[prior job](${jobURL})</content>` });
+      const receipt = await bindings.readClaim(action);
+      assert.equal(receipt.permitsNext, false);
+      assert.match(receipt.additionalLimitation, /historical evidence/);
+    }
+    const result = await resumeWork({ ...bindings, workId, allowanceBytes: 5000, sha256 });
+    assert.equal(result.status, change === 'wrong-role' ? 'blocked' : 'partial', change);
+    assert.doesNotMatch(result.text, /Ask the Product Owner for an acceptance decision/, change);
+    if (['failure', 'neutral', 'skipped'].includes(change)) assert.match(result.text, new RegExp(`"value":"${change}"`), change);
+  }
 });

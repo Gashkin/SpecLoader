@@ -16,10 +16,10 @@ const claims = [
 ];
 const cp = (items = claims) => createCheckpoint({ workId, claims: items });
 const results = new Map(claims.map(c => [c.field, c.field === 'answer' ? 'MERGED_LIVE' : c.value]));
-async function answer({ items = claims, budget = 8192, read, matches } = {}) {
+async function answer({ items = claims, budget = 8192, read, matches, claimNumber } = {}) {
   const calls = [];
   const result = await resumeWork({
-    workId, allowanceBytes: budget,
+    workId, allowanceBytes: budget, claimNumber,
     findCheckpoints: async () => matches ?? [{ checkpoint: cp(items), private: true }],
     readClaim: async p => {
       calls.push(p);
@@ -65,6 +65,37 @@ test('a different returned identity or changed pinned revision cannot support th
   }
 });
 
+test('a saved limitation must be independently verified before the qualified claim is released', async () => {
+  const limitation = 'Only this historical test run.';
+  const items = claims.map(c => c.kind === 'pinned' ? { ...c, limitation } : c);
+  for (const verified of [undefined, 'A different limit', limitation]) {
+    const r = await answer({ items, read: async p => ({
+      ...p, access: 'allowed', value: results.get(p.field), revision: p.revision ?? 'v2', capturedAt,
+      ...(p.kind === 'pinned' && verified && { limitation: verified }),
+    }) });
+    if (verified === limitation) {
+      assert.equal(r.status, 'complete');
+      assert.ok(r.text.includes(limitation));
+    } else {
+      assert.equal(r.status, 'partial');
+      assert.doesNotMatch(r.text, /Only this historical|verified at the pinned revision|Seek the owner decision/);
+      assert.match(r.text, /claim 3/);
+    }
+  }
+});
+
+test('an adverse verified outcome is visible but withholds the next action', async () => {
+  const r = await answer({ read: async p => ({
+    ...p, access: 'allowed', value: results.get(p.field), revision: p.revision ?? 'v2', capturedAt,
+    ...(p.field === 'answer' && { permitsNext: false }), ...(p.field === 'question' && { derivedBy: 'Reader rule on status' }),
+  }) });
+  assert.equal(r.status, 'partial');
+  assert.match(r.text, /MERGED_LIVE/);
+  assert.match(r.text, /Reader rule on status/);
+  assert.match(r.text, /outcome of checkpoint claim 2/);
+  assert.doesNotMatch(r.text, /Seek the owner decision/);
+});
+
 test('an absent, duplicate, nonprivate or differently bound checkpoint stops before fetching evidence', async () => {
   const match = { checkpoint: cp(), private: true };
   for (const matches of [[], [match, match], [{ ...match, private: false }],
@@ -85,4 +116,18 @@ test('a small UTF-8 allowance produces a bounded partial answer with a next read
   const zero = await answer({ budget: 0 });
   assert.equal(zero.text, '');
   assert.equal(zero.calls.length, 0);
+});
+
+test('a follow-up retrieves one authorised field and distinguishes revision drift from the cached value', async () => {
+  const items = claims.map(c => c.field === 'answer' ? { ...c, value: 'MERGED_LIVE' } : c);
+  const one = await answer({ items, claimNumber: 2 });
+  assert.equal(one.status, 'partial');
+  assert.equal(one.calls.length, 1);
+  assert.match(one.text, /changedSinceCheckpoint/);
+  assert.doesNotMatch(one.text, /Seek the owner decision/);
+  for (const claimNumber of [0, 4, 9]) {
+    const blocked = await answer({ claimNumber });
+    assert.equal(blocked.status, 'blocked');
+    assert.equal(blocked.calls.length, 0);
+  }
 });

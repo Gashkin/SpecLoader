@@ -152,6 +152,36 @@ export function createWorkResumeBindings({ tools, project, workId, now = () => n
     return ancestor?.includes(`<parent-data-source url="${board}"`) && content?.includes(`](${jobURL})`);
   }
 
+  let materialClaims;
+
+  async function checkedJob(pointer, row, pr) {
+    const { authority, locator, kind, field, revision } = pointer;
+    const prefix = `${repoURL}/actions/runs/`;
+    requireFact(authority === 'GitHub Actions' && kind === 'pinned' && field === 'conclusion' && typeof locator === 'string'
+      && locator.startsWith(prefix) && /^[a-f0-9]{40}$/.test(revision));
+    const ids = locator.slice(prefix.length).match(/^([1-9]\d*)\/job\/([1-9]\d*)$/);
+    requireFact(ids && prefix + ids[0] === locator && positiveId(ids[1]) && positiveId(ids[2]));
+    requireFact(revision === pr.head_sha || await storyCitesJob(row, locator));
+    const runs = await once(`runs:${revision}`, () => github('fetch_commit_workflow_runs', { commit_sha: revision, event: 'pull_request' }));
+    requireFact(runs.workflow_runs?.some(run => run.id === Number(ids[1])));
+    const jobs = await once(`jobs:${ids[1]}`, () => github('fetch_workflow_run_jobs', { run_id: Number(ids[1]) }));
+    const job = jobs.jobs?.find(candidate => candidate.id === Number(ids[2]) && candidate.run_id === Number(ids[1]));
+    requireFact(job?.status === 'completed' && jobConclusions.has(job.conclusion));
+    return job;
+  }
+
+  // A question to the Product Owner requires the current linked PR and a successful current-head job. It makes no readiness determination.
+  async function acceptanceEvidence(row) {
+    const pr = await pullRequest(row);
+    const statusClaim = materialClaims?.find(c => c.authority === 'Notion' && c.locator === row.url && c.field === 'Status' && c.kind === 'mutable');
+    const prClaim = materialClaims?.find(c => c.authority === 'GitHub' && c.locator === pr.url && c.field === 'state' && c.kind === 'mutable');
+    const jobs = materialClaims?.filter(c => c.authority === 'GitHub Actions' && c.field === 'conclusion' && c.kind === 'pinned') ?? [];
+    requireFact(statusClaim && prClaim && (pr.merged || pr.state === 'open') && jobs.length > 0);
+    for (const claim of jobs) {
+      requireFact(claim.revision === pr.head_sha && (await checkedJob(claim, row, pr)).conclusion === 'success');
+    }
+  }
+
   async function current(pointer) {
     requireFact(pointer.workId === workId);
     const { authority, locator, kind, field } = pointer;
@@ -159,30 +189,31 @@ export function createWorkResumeBindings({ tools, project, workId, now = () => n
     if (authority === 'Notion' && kind === 'mutable' && locator === row.url) {
       const status = row.Status;
       requireFact(notionStatus.has(status));
-      const fields = {
-        Status: status,
-        resumeQuestion: `What is the delivery state and next permitted action for ${workId}?`,
-        nextAction: status === 'In Verification' ? 'Ask the Product Owner for an acceptance decision.' : 'Read the current Story and check the recorded decision with the Product Owner.',
+      if (field === 'Status') return { revision: status, value: status };
+      if (field === 'resumeQuestion') return {
+        revision: status, value: `What is the delivery state and next permitted action for ${workId}?`,
+        derivedBy: 'SpecLoader delivery-question rule using the Notion Work ID and Status.',
       };
-      requireFact(Object.hasOwn(fields, field));
-      return { revision: status, value: fields[field] };
+      requireFact(field === 'nextAction');
+      if (status === 'In Verification') await acceptanceEvidence(row);
+      return {
+        revision: status,
+        value: status === 'In Verification' ? 'Ask the Product Owner for an acceptance decision.' : 'Read the current Story and check the recorded decision with the Product Owner.',
+        derivedBy: 'SpecLoader next-action rule using the Notion Status and, for an acceptance question, linked verification evidence.',
+        limitation: 'Asking for a decision does not establish readiness, completion of all required checks, or product acceptance.',
+      };
     }
     const pr = await pullRequest(row);
     if (authority === 'GitHub' && kind === 'mutable' && field === 'state' && locator === pr.url) {
-      return { revision: `${pr.head_sha}:${pr.state}:${pr.merged}`, value: pr.merged ? 'merged' : pr.state };
+      return { revision: `${pr.head_sha}:${pr.state}:${pr.merged}`, value: pr.merged ? 'merged' : pr.state,
+        permitsNext: pr.merged || pr.state === 'open', limitation: 'PR state covers merge only. Product acceptance is recorded separately.' };
     }
-    const prefix = `${repoURL}/actions/runs/`;
-    requireFact(authority === 'GitHub Actions' && kind === 'pinned' && field === 'conclusion' && typeof locator === 'string'
-      && locator.startsWith(prefix) && /^[a-f0-9]{40}$/.test(pointer.revision));
-    const ids = locator.slice(prefix.length).match(/^([1-9]\d*)\/job\/([1-9]\d*)$/);
-    requireFact(ids && positiveId(ids[1]) && positiveId(ids[2]));
-    requireFact(pointer.revision === pr.head_sha || await storyCitesJob(row, locator));
-    const runs = await once(`runs:${pointer.revision}`, () => github('fetch_commit_workflow_runs', { commit_sha: pointer.revision, event: 'pull_request' }));
-    requireFact(runs.workflow_runs?.some(run => run.id === Number(ids[1])));
-    const jobs = await once(`jobs:${ids[1]}`, () => github('fetch_workflow_run_jobs', { run_id: Number(ids[1]) }));
-    const job = jobs.jobs?.find(candidate => candidate.id === Number(ids[2]) && candidate.run_id === Number(ids[1]));
-    requireFact(job?.status === 'completed' && jobConclusions.has(job.conclusion));
-    return { revision: pointer.revision, ...(sha256 ? { valueSha256: await sha256(job.conclusion) } : { value: job.conclusion }) };
+    const job = await checkedJob(pointer, row, pr);
+    const currentHead = pointer.revision === pr.head_sha;
+    return { revision: pointer.revision, ...(sha256 ? { valueSha256: await sha256(job.conclusion) } : { value: job.conclusion }),
+      permitsNext: job.conclusion === 'success' && currentHead,
+      limitation: 'This result covers only this job at the stated commit.',
+      ...(!currentHead && { additionalLimitation: 'This is historical evidence for a previous PR head.' }) };
   }
 
   return {
@@ -190,7 +221,13 @@ export function createWorkResumeBindings({ tools, project, workId, now = () => n
       if (id !== workId) return [];
       const checkpoint = await ownedJson(call, `SpecLoader-Resume-${id}.json`);
       if (!checkpoint) return [];
-      requireFact(checkpoint.workId === id);
+      requireFact(checkpoint.workId === id && Array.isArray(checkpoint.claims));
+      const permitted = {
+        'Notion/resumeQuestion': ['question'], 'Notion/nextAction': ['next'], 'Notion/Status': ['open', 'answer'],
+        'GitHub/state': ['answer', 'open'], 'GitHub Actions/conclusion': ['answer', 'open'],
+      };
+      requireFact(checkpoint.claims.every(c => permitted[`${c.authority}/${c.field}`]?.includes(c.role)));
+      materialClaims = checkpoint.claims.filter(c => c.role === 'answer' || c.role === 'open');
       return [{ private: true, checkpoint }];
     },
     async readClaim(pointer) {

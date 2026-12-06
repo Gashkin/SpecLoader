@@ -71,7 +71,12 @@ async function supportedRow(claim, pointer, receipt, sha256) {
   if (!record(receipt) || receipt.access !== 'allowed'
     || !Object.entries(pointer).every(([key, value]) => receipt[key] === value)
     || !label(receipt.revision, 256) || !timestamp(receipt.capturedAt)
-    || (receipt.limitation !== undefined && !label(receipt.limitation, 384))) return null;
+    || (receipt.limitation !== undefined && !label(receipt.limitation, 384))
+    || (receipt.additionalLimitation !== undefined && !label(receipt.additionalLimitation, 384))
+    || (receipt.derivedBy !== undefined && !label(receipt.derivedBy, 256))
+    || (receipt.permitsNext !== undefined && typeof receipt.permitsNext !== 'boolean')) return null;
+  // A verified value alone cannot lift a saved material qualification or authorise its disclosure.
+  if (claim.limitation !== undefined && receipt.limitation !== claim.limitation) return null;
 
   let value = receipt.value;
   let reused = false;
@@ -97,10 +102,12 @@ async function supportedRow(claim, pointer, receipt, sha256) {
   const row = {
     role: claim.role, value, authority: pointer.authority, locator: pointer.locator, field: pointer.field,
     kind: pointer.kind, revision: receipt.revision, capturedAt: receipt.capturedAt,
-    ...(claim.kind === 'mutable' && value !== claim.value && { changedSinceCheckpoint: true }),
+    ...(claim.kind === 'mutable' && (value !== claim.value || receipt.revision !== claim.revision) && { changedSinceCheckpoint: true }),
     ...(receipt.limitation !== undefined && { limitation: receipt.limitation }),
+    ...(receipt.additionalLimitation !== undefined && { additionalLimitation: receipt.additionalLimitation }),
+    ...(receipt.derivedBy !== undefined && { derivedBy: receipt.derivedBy }),
   };
-  return { role: claim.role, field: claim.field, line: JSON.stringify(row), reused };
+  return { role: claim.role, field: claim.field, line: JSON.stringify(row), reused, permitsNext: receipt.permitsNext !== false };
 }
 
 function boundedNotice(message, allowance) {
@@ -108,10 +115,10 @@ function boundedNotice(message, allowance) {
   return [message, 'Partial. Verify one field. No execution authority.', 'Partial. No authority.', ''].find(
     candidate => bytes(candidate) <= allowance);
 }
-function projection(workId, rows, unavailable, allowance) {
+function projection(workId, rows, blocker, allowance) {
   const report = (state, lines, nextRead) =>
     [state + ' ' + workId, boundary, ...lines.map(item => item.line), nextRead].filter(Boolean).join('\n');
-  if (!unavailable) {
+  if (!blocker) {
     const complete = report('Complete', rows);
     if (bytes(complete) <= allowance) return { status: 'complete', text: complete };
   }
@@ -120,16 +127,15 @@ function projection(workId, rows, unavailable, allowance) {
   const selected = rows.filter(row => row.role !== 'next');
   const omitted = rows.filter(row => row.role === 'next');
   for (;;) {
-    const unresolved = 'Recheck permission and exact source identity for one unresolved checkpoint field.';
     const prerequisites = omitted.filter(row => row.role !== 'next');
     const candidates = prerequisites.length ? prerequisites : omitted;
     const smallest = candidates.reduce((best, row) => !best || bytes(row.line) < bytes(best.line) ? row : best, null);
-    const hint = unavailable ? unresolved : 'Request only checkpoint claim ' + smallest.number
+    const hint = blocker || 'Request only checkpoint claim ' + smallest.number
       + ' (' + JSON.stringify(smallest.field) + ') with enough room for its provenance.';
     const text = report('Partial', selected, hint);
     if (bytes(text) <= allowance) return { status: 'partial', text };
     if (selected.length === 0) {
-      const compact = unavailable ? 'Partial. Recheck one unresolved field. No execution authority.'
+      const compact = blocker ? 'Partial. ' + blocker
         : 'Partial. Read checkpoint claim ' + smallest.number + '. No execution authority.';
       return { status: 'partial', text: boundedNotice(compact, allowance) };
     }
@@ -148,7 +154,7 @@ function projection(workId, rows, unavailable, allowance) {
  * readClaim checks current disclosure permission and source/task binding independently of the checkpoint.
  * Only text belongs in conversational context. Metrics measure local selections, not wire traffic or billing.
  */
-export async function resumeWork({ workId, allowanceBytes, findCheckpoints, readClaim, sha256 = nodeSha256 }) {
+export async function resumeWork({ workId, allowanceBytes, claimNumber, findCheckpoints, readClaim, sha256 = nodeSha256 }) {
   if (!Number.isSafeInteger(allowanceBytes) || allowanceBytes < 0) throw new Error('Invalid UTF-8 output allowance.');
   const metrics = {
     checkpointReads: 0, checkpointBytes: 0, sourceReads: 0, sourceBytes: 0,
@@ -163,6 +169,9 @@ export async function resumeWork({ workId, allowanceBytes, findCheckpoints, read
     return finish('blocked', boundedNotice(message + ' ' + boundary, allowanceBytes));
   }
   if (!exactId(workId)) return stop('Supply one exact work ID.');
+  if (claimNumber !== undefined && (!Number.isSafeInteger(claimNumber) || claimNumber < 1 || claimNumber > 24)) {
+    return stop('Supply a valid checkpoint claim number.');
+  }
   // Even the shortest valid evidence row plus its required authority boundary exceeds this floor.
   const minimum = 'Partial. Allow room for one verified field. No execution authority.';
   if (allowanceBytes < bytes(boundary) + bytes('Partial ' + workId) + 2) {
@@ -184,10 +193,16 @@ export async function resumeWork({ workId, allowanceBytes, findCheckpoints, read
   } catch {
     return stop('The private checkpoint could not be verified. Recheck the exact-ID setup.');
   }
+  if (claimNumber && !checkpoint.claims[claimNumber - 1]) return stop('The checkpoint does not contain that claim number.');
+  if (claimNumber && checkpoint.claims[claimNumber - 1].role === 'next') {
+    return stop('A proposed action requires the full evidence check. Resume the entire checkpoint.');
+  }
 
   const reads = new Map();
   const rows = [];
+  let blocker;
   for (const [index, claim] of checkpoint.claims.entries()) {
+    if (claimNumber && index + 1 !== claimNumber) continue;
     const pointer = readPointer(workId, claim);
     const key = JSON.stringify(pointer);
     if (!reads.has(key)) {
@@ -196,7 +211,7 @@ export async function resumeWork({ workId, allowanceBytes, findCheckpoints, read
       try {
         receipt = await readClaim({ ...pointer });
         // Count only the explicit response fields selected by the adapter. Free-form provider errors stay private.
-        const fields = ['access', ...Object.keys(pointer), 'revision', 'capturedAt', 'value', 'valueSha256', 'limitation'];
+        const fields = ['access', ...Object.keys(pointer), 'revision', 'capturedAt', 'value', 'valueSha256', 'limitation', 'additionalLimitation', 'derivedBy', 'permitsNext'];
         if (record(receipt) && receipt.access === 'allowed') {
           receipt = Object.fromEntries([...new Set(fields)].filter(name => Object.hasOwn(receipt, name))
             .map(name => [name, receipt[name]]));
@@ -211,11 +226,19 @@ export async function resumeWork({ workId, allowanceBytes, findCheckpoints, read
     } else metrics.duplicatesAvoided++;
 
     const row = await supportedRow(claim, pointer, reads.get(key), sha256);
-    if (row) {
+    if (!row) {
+      blocker ??= 'Recheck permission, source identity and coverage for checkpoint claim ' + (index + 1) + '.';
+    } else {
       if (row.reused) metrics.pinnedReuses++;
       rows.push({ ...row, number: index + 1 });
+      if (!row.permitsNext) blocker ??= 'Check the outcome of checkpoint claim ' + (index + 1) + ' before proceeding.';
     }
   }
-  const result = projection(workId, rows, rows.length !== checkpoint.claims.length, allowanceBytes);
+  if (claimNumber && !blocker) {
+    const report = 'Partial ' + workId + ' claim ' + claimNumber + '\n' + boundary + '\n' + rows[0].line;
+    return finish('partial', bytes(report) <= allowanceBytes ? report
+      : boundedNotice('Partial. Allow more room for checkpoint claim ' + claimNumber + '.', allowanceBytes));
+  }
+  const result = projection(workId, rows, blocker, allowanceBytes);
   return finish(result.status, result.text);
 }
