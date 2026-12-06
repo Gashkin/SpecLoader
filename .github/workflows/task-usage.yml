@@ -1,0 +1,26 @@
+name: Task usage estimates
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/task-usage/**'
+      - '.github/workflows/task-usage.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record revision and runtime
+        run: |
+          git rev-parse HEAD
+          node --version
+      - name: Verify the task usage lifecycle
+        run: node --test tools/task-usage/estimate.test.mjs

@@ -1,0 +1,25 @@
+{
+  "operation": "plan",
+  "taskId": "synthetic-patch-with-review",
+  "taskClass": "bounded-implementation",
+  "scope": { "modules": 1, "sources": 2 },
+  "settings": { "model": "example-model", "effort": "high", "speed": "standard" },
+  "assumptions": [
+    "Synthetic scenarios for a one-module patch and one independent reviewer.",
+    "Token quantities are illustrative whole-run allocations. Replace them with defensible estimates for the chosen workload."
+  ],
+  "allocations": {
+    "parent": {
+      "typical": { "reads": 3, "verifications": 1, "inputTokens": 18000, "cachedInputTokens": 15000, "outputTokens": 3500 },
+      "high": { "reads": 5, "verifications": 2, "retries": 1, "inputTokens": 44000, "cachedInputTokens": 60000, "outputTokens": 8500 }
+    },
+    "reviewer": {
+      "typical": { "reads": 1, "workers": 1, "verifications": 1, "inputTokens": 6000, "cachedInputTokens": 4000, "outputTokens": 1250 },
+      "high": { "reads": 2, "workers": 1, "verifications": 2, "inputTokens": 14000, "cachedInputTokens": 18000, "outputTokens": 3000 }
+    },
+    "monitoring": {
+      "typical": { "monitoringSteps": 1, "inputTokens": 1000, "cachedInputTokens": 1000, "outputTokens": 250 },
+      "high": { "monitoringSteps": 2, "inputTokens": 2000, "cachedInputTokens": 2000, "outputTokens": 500 }
+    }
+  }
+}

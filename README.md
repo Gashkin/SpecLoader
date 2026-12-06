@@ -27,3 +27,7 @@ No credentials, tokens, passwords or environment-specific secrets belong in this
 ## ChatGPT Work task briefings
 
 [Request and traverse a released task briefing](tools/work-reader/README.md) using an authorised private exact-ID lookup. The reader guide covers one-time Work project setup, synthetic routing checks, evidence expansion and the separate fresh-session demonstration gate. No real private packs are committed here.
+
+## Task usage estimates
+
+[Estimate and reconcile a Work task](tools/task-usage/README.md) using local, private receipts. The guide covers status lookups, refinement, and implementation with independent review.
