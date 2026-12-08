@@ -20,4 +20,4 @@ jobs:
           git rev-parse HEAD
           node --version
       - name: Test synthetic routing, traversal, integrity and failures
-        run: node --test tools/work-reader/resolve.test.mjs tools/work-reader/refresh.test.mjs
+        run: node --test tools/work-reader/resolve.test.mjs tools/work-reader/refresh.test.mjs tools/work-reader/resume.test.mjs tools/work-reader/resume-work.test.mjs
