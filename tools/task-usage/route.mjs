@@ -119,6 +119,23 @@ function admissionBudget(receipt, facts, state, action, remaining, committed) {
     status: exceeds ? 'exceeds' : projected === null ? 'unknown' : 'within' };
 }
 
+// A target identifies one assignment. Retain admitted launches across revisions. Only authoritative
+// non-start evidence for a failed exact assignment can release it for another launch.
+function outstandingLaunches(previous, facts, receipt) {
+  return (previous?.launches ?? []).flatMap(launch => {
+    const isReview = launch.action === 'independent-review';
+    const failed = facts.failure?.target === launch.target && previous.lastAttempt?.target === launch.target &&
+      previous.lastAttempt.action === launch.action;
+    const uncertain = launch.uncertain || failed;
+    const reconciliation = isReview ? facts.reviewLaunch : facts.specialistLaunch;
+    const resolved = uncertain && reconciliation?.target === launch.target &&
+      reconciliation.state === 'not-started' && hasText(reconciliation.evidence);
+    const notStarted = (failed && facts.failure.launchState === 'not-started') || resolved;
+    if (notStarted && !(isReview && receipt.reviewStartedEvidence)) return [];
+    return [{ ...launch, uncertain }];
+  });
+}
+
 function choose(receipt, facts, state) {
   const reviewReady = state.reviewPending && hasText(facts.reviewTarget);
   if (hasText(facts.evidence) && !reviewReady) return ['use-evidence', null, 'Current authorised evidence answers the immediate question.'];
@@ -127,10 +144,14 @@ function choose(receipt, facts, state) {
     if (hasText(facts.authority)) return ['direct-read', facts.authority, 'Read the exact authority for the missing fact.'];
   }
   if (reviewReady) {
-    if (receipt.reviewStartedEvidence || state.reviewDispatched) return ['stop', null, 'Await the independent review already started.'];
+    if (receipt.reviewStartedEvidence) return ['stop', null, 'Await the independent review already started.'];
+    if (state.reviewDispatched) return ['stop', null, 'Reconcile the previous independent-review launch before dispatching another.'];
     return ['independent-review', facts.reviewTarget, 'The work is ready for its required independent review.'];
   }
   if (hasText(facts.specialist?.target) && hasText(facts.specialist.gap)) {
+    if (state.launches.some(launch => launch.action === 'specialist' && launch.target === facts.specialist.target)) {
+      return ['stop', null, 'Use or reconcile the previously dispatched specialist for this assignment.'];
+    }
     return ['specialist', facts.specialist.target, 'Independent work is needed for this gap: ' + facts.specialist.gap];
   }
   return ['stop', null, 'Identify the missing evidence, its authority, or a concrete independent work item.'];
@@ -165,12 +186,14 @@ export function decideRoute(receipt, facts, previous = null, canDispatch = null)
     }
   }
   quantities(facts.nextCost ?? {});
+  const launches = outstandingLaunches(previous, facts, receipt);
   const state = {
     taskId: receipt.taskId, revision: receipt.revision, goal: facts.goal, checkpoint, decisionCount,
     requiredReview: receipt.requiredReview, reviewPending: receipt.requiredReview && !receipt.reviewEvidence,
-    reviewDispatched: previous?.reviewDispatched ?? false, verificationReserve: { ...verificationReserve },
+    launches, reviewDispatched: launches.some(launch => launch.action === 'independent-review'),
+    verificationReserve: { ...verificationReserve },
     observedFloors: observedFloor(receipt, facts, previous, decisionCount),
-    retryTargets: [...previous?.retryTargets ?? []], blocked: previous?.blocked ?? null,
+    retryTargets: [...previous?.retryTargets ?? []], failedReads: [...previous?.failedReads ?? []], blocked: previous?.blocked ?? null,
     pendingRevision: previous?.pendingRevision ?? null, lastAttempt: previous?.lastAttempt ?? null,
   };
   const stop = reason => ({ ...state, action: 'stop', target: null, reason });
@@ -178,9 +201,15 @@ export function decideRoute(receipt, facts, previous = null, canDispatch = null)
     const f = facts.failure;
     requireFact(!state.blocked || f.target === state.blocked.target, 'Resolve the outstanding failed target first');
     requireFact(hasText(f.target) && ['denied', 'quota', 'unknown', 'transient'].includes(f.kind), 'Unrecognised failure');
+    if (f.kind === 'transient' && state.lastAttempt?.target === f.target && readActions.includes(state.lastAttempt.action)) {
+      const earlier = state.failedReads.find(read => read.target === f.target);
+      state.failedReads = state.failedReads.filter(read => read.target !== f.target);
+      state.failedReads.push({ target: f.target, operation: state.lastAttempt.operation ?? state.lastAttempt.action,
+        condition: f.changedCondition ?? earlier?.condition ?? null });
+    }
     // Later observations cannot overwrite a pending authority/quota block with a retryable error.
     if (!state.blocked || (state.blocked.kind === 'transient' && state.blocked.target === f.target)) {
-      state.blocked = { kind: f.kind, target: f.target, changedCondition: f.changedCondition ?? null };
+      state.blocked = { kind: f.kind, target: f.target };
     }
   }
   if (previous && (hasText(facts.change) || facts.goal !== previous.goal) && receipt.revision === previous.revision) {
@@ -191,20 +220,31 @@ export function decideRoute(receipt, facts, previous = null, canDispatch = null)
 
   let choice;
   if (state.blocked) {
-    const { kind, target, changedCondition } = state.blocked;
-    if (kind === 'transient') {
-      if (!readActions.includes(state.lastAttempt?.action) || state.lastAttempt.target !== target ||
-          state.retryTargets.includes(target) || !hasText(changedCondition)) {
-        return stop('Retry needs one failed read, a changed condition and an unused retry for its target.');
-      }
-      choice = ['retry', target, 'One retry of the failed read is justified by: ' + changedCondition];
-    } else if (!facts.failure && facts.restored?.target === target && facts.permissions.includes(target) && hasText(facts.restored.evidence)) {
+    const { kind, target } = state.blocked;
+    const restored = !facts.failure && facts.restored?.target === target &&
+      facts.permissions.includes(target) && hasText(facts.restored.evidence);
+    if (restored) {
       state.blocked = null;
+      state.failedReads = state.failedReads.map(read =>
+        read.target === target ? { ...read, condition: facts.restored.evidence } : read);
+    } else if (kind === 'transient' && state.lastAttempt?.target === target && readActions.includes(state.lastAttempt.action)) {
+      choice = ['retry', target, 'Consider one retry of the original read.'];
     } else {
       return stop('Resolve the ' + kind + ' failure at ' + target + ' before issuing further operations.');
     }
   }
-  const [action, target, reason] = choice ?? choose(receipt, facts, state);
+  let [action, target, reason] = choice ?? choose(receipt, facts, state);
+  let operation = action;
+  if (readActions.includes(action)) {
+    const failed = state.failedReads.find(read => read.target === target);
+    if (state.retryTargets.includes(target)) return stop('The single retry for this read target has already been used.');
+    if (failed) {
+      if (!hasText(failed.condition)) return stop('A retry of the failed read needs a changed condition.');
+      action = 'retry';
+      operation = failed.operation;
+      reason = 'One retry of the original read is justified by: ' + failed.condition;
+    }
+  }
   if (action === 'stop') return stop(reason);
   if (target !== null && !facts.permissions.includes(target)) {
     state.blocked = { kind: 'denied', target };
@@ -215,14 +255,15 @@ export function decideRoute(receipt, facts, previous = null, canDispatch = null)
     return { ...stop(budget.status === 'exceeds' ? 'The allowance cannot cover this step and reserved work.'
       : 'Current usage or a required cost is unknown in the allowance unit.'), budget };
   }
-  if (target !== null && canDispatch && !canDispatch(action, target)) {
+  if (target !== null && canDispatch && !canDispatch(action, target, operation)) {
     return { ...stop('The selected operation needs one exact authorised host binding.'), bindingUnavailable: true, budget };
   }
   if (action === 'retry') {
     state.retryTargets.push(target);
     state.blocked = null;
   }
+  if (action === 'specialist' || action === 'independent-review') state.launches.push({ action, target, uncertain: false });
   if (action === 'independent-review') state.reviewDispatched = true;
-  if (target !== null) state.lastAttempt = { action, target };
-  return { ...state, action, target, reason, budget };
+  if (target !== null) state.lastAttempt = { action, target, operation };
+  return { ...state, action, target, operation, reason, budget };
 }

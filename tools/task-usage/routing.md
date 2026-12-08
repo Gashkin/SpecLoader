@@ -11,7 +11,7 @@ Start with the open plan or revision from the [task usage estimator](README.md).
 | Current evidence answers the question | The verified answer and its source in `evidence` |
 | Direct read | The exact authority target in `authority` |
 | Resume saved work | The exact private task target in `savedState`, bound to the [bounded resume reader](../work-reader/resume.md) |
-| Specialist | The concrete independent question and its permitted target in `specialist` |
+| Specialist | The concrete independent question and its permitted assignment in `specialist`. Reuse the same target for the same assignment across revisions and collect the first worker's result before proposing more work |
 | Required review ready to start | The exact candidate/review assignment in `reviewTarget` and the estimator's required-review reservation |
 | Changed task | Revise the same estimator receipt with actuals, reason, commitments and remaining work. Pass the new receipt, the previous routing decision and the reason in `change` |
 | Failed source | Keep the prior decision and exact target. Pass the observed failure before considering another operation. Offer a transient retry only after recording what changed. A denied grant or quota needs evidence of restoration |
@@ -41,7 +41,9 @@ const step = await performWorkStep({
 });
 ```
 
-`readExactStoryStatus` is the project's authenticated field reader. It checks project, Story identity, current access and uniqueness before returning a projection. Throw failed connector responses before projecting them or return the raw error envelope to the wrapper. The optional trusted classifier maps provider errors to `denied`, `quota` or `transient`. Ambiguous failures remain unknown. For the next step set `previous = step.decision`, carry `step.failure` in the next facts if present, and update the cumulative readings. A missing or ambiguous binding cannot run. A returned value still requires an evidence check. Count a worker when the host actually starts it. Count an invoked read even if it failed.
+`readExactStoryStatus` is the project's authenticated field reader. It checks project, Story identity, current access and uniqueness before returning a projection. Throw failed connector responses before projecting them or return the raw error envelope to the wrapper. The optional trusted classifier maps provider errors to `denied`, `quota` or `transient`. Ambiguous failures remain unknown. For the next step set `previous = step.decision`, carry `step.failure` in the next facts if present, and update the cumulative readings. A retry uses the original exact read binding. A missing or ambiguous binding cannot run. Count an invoked read even if it failed.
+
+Count a worker when the host confirms its launch. If the provider confirms that a launch request failed before a worker started, a trusted classifier can return `{ kind: 'quota', launchState: 'not-started' }`. Record restoration separately. A timeout alone leaves delivery ambiguous. Inspect the host's session list or launch receipt before authorising another worker. Where the host proves the earlier attempt never started, pass `reviewLaunch: { target, state: 'not-started', evidence }` or the equivalent `specialistLaunch` for that same failed assignment. Where a worker already exists, record its start in the estimator revision and await its result. After a read has exhausted its one retry, recovery can use independently verified evidence once access is restored.
 
 With a checkout, use ESM imports. For Work code mode without module imports, resolve the project's trusted immutable GitHub revision once. Load only these two named files from that revision and cache their source privately for the session. The following loader matches their public function declarations. Private checkpoints and connector responses are never executable module sources.
 

@@ -16,16 +16,20 @@ const facts = {
     monitoringSteps: { value: 1, attribution: 'task', source: 'Router log' } },
 };
 
-test('a real estimator receipt admits only the exact status reader and reuses the result', async t => {
+function plan(t, inputFields = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'specloader-routing-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const input = join(dir, 'request.json'), output = join(dir, 'plan.json');
   writeFileSync(input, JSON.stringify({
     operation: 'plan', taskClass: 'status-lookup', taskId: 'fixture-status',
-    scope: { sources: 1 }, allowance: { unit: 'reads', limit: 3, checkpoint: 'Retain the Story ID.' }
+    scope: { sources: 1 }, ...inputFields
   }));
   execFileSync(process.execPath, [fileURLToPath(new URL('./estimate.mjs', import.meta.url)), input, output]);
-  const receipt = JSON.parse(readFileSync(output, 'utf8'));
+  return JSON.parse(readFileSync(output, 'utf8'));
+}
+
+test('a real estimator receipt admits only the exact status reader and reuses the result', async t => {
+  const receipt = plan(t, { allowance: { unit: 'reads', limit: 3, checkpoint: 'Retain the Story ID.' } });
   let calls = 0;
   const bindings = [
     { action: 'direct-read', target, run: () => { calls++; return 'In Verification'; } },
@@ -68,4 +72,42 @@ test('a throwing or rejected connector response returns a bounded failure for th
       assert.ok(!JSON.stringify(step).includes('private error'));
     }
   }
+});
+
+test('a confirmed pre-start review failure can recover without counting an extra reviewer', async t => {
+  const receipt = plan(t, { taskClass: 'bounded-implementation' });
+  let attempts = 0, workers = 0;
+  const target = 'fixture-review/exact-head';
+  const facts = { goal: 'Independent review', checkpoint: 'Keep exact head.', permissions: [target], reviewTarget: target };
+  const bindings = [{ action: 'independent-review', target, run() {
+    if (++attempts === 1) throw Error('provider rejected before launch');
+    workers++; return 'reviewer-started';
+  } }];
+  const args = { decideRoute, receipt, bindings, classifyFailure: () => ({ kind: 'quota', launchState: 'not-started' }) };
+  const failed = await performWorkStep({ ...args, facts });
+  assert.equal(failed.failure.launchState, 'not-started');
+  const blocked = await performWorkStep({ ...args, previous: failed.decision, facts: { ...facts, failure: failed.failure } });
+  assert.equal(blocked.invoked, false);
+  const restored = await performWorkStep({ ...args, previous: blocked.decision, facts: {
+    ...facts, restored: { target, evidence: 'Provider confirmed available capacity.' }
+  } });
+  assert.equal(restored.value, 'reviewer-started');
+  assert.equal(workers, 1);
+});
+
+test('a retry invokes the original exact read binding once', async t => {
+  const receipt = plan(t);
+  let calls = 0;
+  const args = { decideRoute, receipt, classifyFailure: () => 'transient',
+    bindings: [{ action: 'direct-read', target, run() {
+      if (++calls === 1) throw Error('temporary provider failure');
+      return 'current status';
+    } }] };
+  const current = { ...facts, observed: {} };
+  const first = await performWorkStep({ ...args, facts: current });
+  const second = await performWorkStep({ ...args, previous: first.decision,
+    facts: { ...current, failure: { ...first.failure, changedCondition: 'Provider reports its endpoint recovered.' } } });
+  assert.equal(second.decision.action, 'retry');
+  assert.equal(second.value, 'current status');
+  assert.equal(calls, 2);
 });

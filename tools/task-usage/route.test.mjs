@@ -151,3 +151,75 @@ test('a capped composite operation requires its complete cost and one invocation
   assert.throws(() => route({ evidence: 'Current status', observed: observed('monitoringSteps', 1) }, first, calls), /current routing decision/);
   assert.equal(route({ evidence: 'Current status', observed: observed('monitoringSteps', 2) }, first, calls).budget.status, 'exceeds');
 });
+
+test('review dispatch resumes only after authority restoration and reliable reconciliation of an ambiguous launch', () => {
+  const receipt = estimate({ taskClass: 'bounded-implementation' });
+  const ready = { reviewTarget: 'review' };
+  const initial = route(ready, null, receipt);
+  const failed = route({ ...ready, failure: { kind: 'unknown', target: 'review' } }, initial, receipt);
+  const restored = { target: 'review', evidence: 'Provider has restored access' };
+  const reconcile = { target: 'review', state: 'not-started', evidence: 'The launch receipt confirms no worker started' };
+  assert.equal(failed.action, 'stop');
+  assert.equal(route({ ...ready, reviewLaunch: reconcile }, failed, receipt).action, 'stop');
+  const held = route({ ...ready, restored }, failed, receipt);
+  assert.equal(held.action, 'stop');
+  assert.equal(route({ ...ready, reviewLaunch: { ...reconcile, target: 'head' } }, held, receipt).action, 'stop');
+  assert.equal(route({ ...ready, reviewLaunch: { ...reconcile, evidence: '' } }, held, receipt).action, 'stop');
+  assert.equal(route({ ...ready, reviewLaunch: reconcile }, held, receipt).action, 'independent-review');
+
+  const started = estimate({ reviewStartedEvidence: 'Authoritative worker launch event',
+    observed: observed('workers', 1), remaining: { reviewer: pair({ verifications: 1 }) } }, receipt);
+  assert.equal(route({ ...ready, reviewLaunch: reconcile, restored }, failed, started).action, 'stop');
+});
+
+test('confirmed restoration permits current evidence after an exhausted read, and a spent target stays spent', () => {
+  const init = route({ savedState: 'state' });
+  const failure = { kind: 'transient', target: 'state', changedCondition: 'Provider confirms recovery' };
+  const retried = route({ failure }, init);
+  assert.equal(retried.operation, 'load-checkpoint');
+  const exhausted = route({ failure }, retried);
+  assert.equal(exhausted.action, 'stop');
+  const restored = { target: 'state', evidence: 'Verified provider response' };
+  assert.equal(route({ restored, savedState: 'state' }, exhausted).action, 'stop');
+  const answer = route({ restored, evidence: 'Current authorised source already in hand' }, exhausted);
+  assert.equal(answer.action, 'use-evidence');
+  assert.equal(route({ authority: 'state' }, answer).action, 'stop');
+  assert.equal(route({ authority: 'head' }, answer).action, 'direct-read');
+});
+
+test('a non-read transient failure can recover without a read retry', () => {
+  const worker = route({ specialist: { target: 'specialist', gap: 'Independent evaluation' } });
+  const blocked = route({ failure: { kind: 'transient', target: 'specialist', changedCondition: 'Service available' } }, worker);
+  assert.equal(blocked.action, 'stop');
+  const next = route({ authority: 'head',
+    restored: { target: 'specialist', evidence: 'Confirmed provider recovery' } }, blocked);
+  assert.equal(next.action, 'direct-read');
+  assert.deepEqual(next.retryTargets, []);
+});
+
+test('each exact specialist assignment launches once across revisions, including uncertain delivery', () => {
+  const request = { specialist: { target: 'specialist', gap: 'Independently verify one migration' } };
+  const initial = route(request);
+  assert.equal(route(request, initial, changed).action, 'stop');
+  const failed = route({ ...request, failure: { kind: 'quota', target: 'specialist' } }, initial);
+  const restored = { target: 'specialist', evidence: 'Quota restored' };
+  const unresolved = route({ ...request, restored }, failed, changed);
+  assert.equal(unresolved.action, 'stop');
+  assert.equal(route({ specialist: { ...request.specialist, target: 'other' }, permissions: ['other'] }, unresolved, changed).action, 'specialist');
+  const reconciliation = { state: 'not-started', evidence: 'Provider has confirmed no worker started' };
+  assert.equal(route({ ...request, specialistLaunch: { ...reconciliation, target: 'head' } }, unresolved, changed).action, 'stop');
+  assert.equal(route({ ...request, specialistLaunch: { ...reconciliation, target: 'specialist' } }, unresolved, changed).action, 'specialist');
+  const rejected = route({ ...request, failure: { kind: 'denied', target: 'specialist', launchState: 'not-started' } }, initial);
+  assert.equal(route(request, rejected).action, 'stop');
+  assert.equal(route({ ...request, restored }, rejected).action, 'specialist');
+});
+
+test('withheld and then restored permission preserves the original read and its one retry', () => {
+  const init = route({ savedState: 'state' });
+  const held = route({ permissions: [], failure: { target: 'state', kind: 'transient', changedCondition: 'Provider recovered' } }, init);
+  assert.equal(held.action, 'stop');
+  const next = route({ authority: 'state', restored: { target: 'state', evidence: 'Access restored' } }, held);
+  assert.equal(next.action, 'retry');
+  assert.equal(next.operation, 'load-checkpoint');
+  assert.deepEqual(next.retryTargets, ['state']);
+});
