@@ -22,5 +22,5 @@ jobs:
         run: |
           git rev-parse HEAD
           node --version
-      - name: Verify the task usage lifecycle
-        run: node --test tools/task-usage/estimate.test.mjs
+      - name: Verify task usage, route decisions and Work dispatch
+        run: node --test tools/task-usage/estimate.test.mjs tools/task-usage/route.test.mjs tools/task-usage/work-step.test.mjs
