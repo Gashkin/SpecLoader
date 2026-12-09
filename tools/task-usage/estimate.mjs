@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, linkSync, openSync, closeSync, writeFileSync, readFileSync, fsyncSync, unlinkSync, fstatSync, lstatSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const counts = ['reads', 'workers', 'retries', 'verifications', 'monitoringSteps'];
 const tokens = ['inputTokens', 'cachedInputTokens', 'outputTokens'];
@@ -39,7 +40,7 @@ function stable(value) {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]));
 }
 const canonical = value => JSON.stringify(stable(value));
-const digest = value => createHash('sha256').update(canonical(value)).digest('hex');
+export const digest = value => createHash('sha256').update(canonical(value)).digest('hex');
 
 function scopeDrivers(value) {
   const entries = Object.entries(object(value, 'scope'));
@@ -170,7 +171,7 @@ function allowanceInput(allowance) {
   return { unit, limit, checkpoint };
 }
 
-function receiptHeader(r) {
+export function receiptHeader(r) {
   object(r, 'receipt');
   requireThat(r.schemaVersion === 1 && classes.includes(r.taskClass) && ['plan', 'revise', 'close'].includes(r.stage), 'Unsupported receipt');
   label(r.taskId, 'receipt taskId');
@@ -191,33 +192,47 @@ function receiptHeader(r) {
   return r;
 }
 
-function calibration(history, current) {
+export function indexHistory(history, currentTaskId) {
   const receipts = new Map();
+  const conflicts = new Set();
   for (const receipt of history) {
     receiptHeader(receipt);
     requireThat(receipt.stage === 'close', 'History requires closed receipts');
-    if (receipt.taskId === current.taskId) continue;
+    if (receipt.taskId === currentTaskId) continue;
     const hash = digest(receipt);
     const existing = receipts.get(receipt.taskId);
-    requireThat(!existing || existing.hash === hash, 'Conflicting history for the same taskId');
+    if (existing && existing.hash !== hash) conflicts.add(receipt.taskId);
     receipts.set(receipt.taskId, { hash, receipt });
   }
+  for (const id of conflicts) receipts.delete(id);
+  return { receipts, conflicts };
+}
+
+export function comparisonKey({ taskClass, requiredReview, routeRoles, scope, settings }) {
+  return canonical({ taskClass, requiredReview, routeRoles, scope, settings });
+}
+
+export function historySample(receipt, unit) {
+  const settings = receipt.settings;
+  if ((tokens.includes(unit) || unit === 'credits') && (receipt.mixedSettings || !(settings.model && settings.effort && settings.speed))) return null;
+  if (unit === 'credits' && !(settings.billingUnit === 'credits' && settings.rateDate)) return null;
+  return attributed(receipt.observed, unit);
+}
+
+function calibration(history, current) {
+  const { receipts, conflicts } = indexHistory(history, current.taskId);
+  requireThat(!conflicts.size, 'Conflicting history for the same taskId');
+  const key = comparisonKey(current);
   const samples = metrics(() => []);
   let sampleCount = 0;
   for (const { receipt } of receipts.values()) {
-    if (receipt.taskClass !== current.taskClass || receipt.requiredReview !== current.requiredReview ||
-        canonical(receipt.routeRoles) !== canonical(current.routeRoles) ||
-        canonical(receipt.scope) !== canonical(current.scope) || canonical(receipt.settings) !== canonical(current.settings) ||
-        receipt.outcome?.achieved !== true) continue;
+    if (comparisonKey(receipt) !== key || receipt.outcome?.achieved !== true) continue;
     if (current.requiredReview) label(receipt.reviewEvidence, 'historical reviewEvidence');
     observations(receipt.observed);
     let used = false;
     for (const unit of units) {
-      const value = attributed(receipt.observed, unit);
+      const value = historySample(receipt, unit);
       if (value === null) continue;
-      const settings = current.settings;
-      if ((tokens.includes(unit) || unit === 'credits') && (receipt.mixedSettings || !(settings.model && settings.effort && settings.speed))) continue;
-      if (unit === 'credits' && !(settings.billingUnit === 'credits' && settings.rateDate)) continue;
       samples[unit].push(value);
       used = true;
     }
@@ -355,7 +370,7 @@ function persist(path, receipt) {
   } finally { unlinkSync(temp); }
 }
 
-try {
+function main() {
   const [input, output, ...args] = process.argv.slice(2);
   requireThat(input && output && args.length % 2 === 0, 'Usage: node estimate.mjs REQUEST OUTPUT [--previous RECEIPT] [--history CLOSED-RECEIPT]...');
   let previousPath;
@@ -380,7 +395,12 @@ try {
   }
   persist(output, result);
   console.log(resolve(output));
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+}
+
+if (import.meta.main ?? (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))) {
+  try { main(); }
+  catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

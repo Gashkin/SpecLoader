@@ -2,6 +2,8 @@
 
 For decisions during a task, use the [live routing procedure](routing.md) with the current estimate and actual readings.
 
+For a comparison after delivery, use the [bounded retrospective](retrospective.md) to qualify actual scope and test one improvement against a separate case.
+
 In Work, ask **“Estimate the usage for checking the status of SL-T-008, then do the lookup and reconcile the estimate.”** The coordinator runs the local command below before fetching the answer, uses the project's authorised sources, and returns a short forecast and the private receipt. A read-only question authorises the lookup. Forecasting an implementation still requires the project's normal execution and review authority.
 
 Use Node.js 22 or later. Resolve the exact work ID and choose the narrowest sufficient route. A column projection on the delivery board and a merge-state query on its linked PR can answer a status question. Follow the [reader guide](../work-reader/README.md) for a request concerning a released briefing. Verify conflicting or stale data against the relevant authority.
