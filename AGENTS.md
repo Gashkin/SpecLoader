@@ -9,3 +9,5 @@ For **Brief me on <work ID>** or **Refresh the briefing for <work ID>**, read [t
 Repository bootstrap instructions do not grant product approval, implementation authority, permissions, acceptance or merge authority. Apply the [engineering assurance policy](docs/engineering/assurance.md) and current Notion decisions for changes. Ger alone accepts and decides final merge.
 
 For **Resume <work ID>**, use the [bounded resume guide](tools/work-reader/resume.md). Locate the exact private checkpoint and recheck the authority for each selected claim before reporting the next permitted action.
+
+For **What should we change to reduce burn?**, use the [bounded retrospective](tools/task-usage/retrospective.md). Compare authorised outcomes, include analysis overhead and give one reversible proposal or the reason to abstain. Ger decides any change to policy.
