@@ -20,8 +20,9 @@ function qualify(row) {
   if (row.qualificationError) return 'The saved evidence could not be tied to the receipt.';
   if (receipt.scope.sources !== sources.length) return 'Recorded source count differs from the authorities used.';
   if (digest(initialScope) !== digest(receipt.scope) || row.scopeChanged) return 'The task scope changed during execution.';
-  if (receipt.revision > 2 && (!Array.isArray(row.revisedScopes) || row.revisedScopes.length !== receipt.revision - 2 ||
-      row.revisedScopes.some(scope => digest(scope) !== digest(initialScope)))) return 'Revised scope is missing or different.';
+  const revisions = row.revisedScopes === undefined ? [] : row.revisedScopes;
+  if (receipt.revision < 2 || !Array.isArray(revisions) || revisions.length !== receipt.revision - 2 ||
+      revisions.some(scope => digest(scope) !== digest(initialScope))) return 'Revision count or scope is inconsistent.';
   if (receipt.mixedSettings) return 'Run settings changed during execution.';
   if (!count(row.repeatedReads) || !count(row.setupReads)) return 'Setup or repeated reads are unknown.';
   const reads = historySample(receipt, 'reads');
@@ -87,13 +88,17 @@ function compare(rows) {
   if (essential.some(unit => baseline[unit] === null || candidate[unit] === null)) {
     return result('insufficient', 'Incomplete attributable measurements. Unknown quantities stay unpriced.');
   }
-  if (!test.every(row => row.strategy === 'reuse-exact-read')) {
-    return result('insufficient', 'The candidate strategy was not identified.');
+  if (!base.every(row => row.strategy === 'read-each-time') || !test.every(row => row.strategy === 'reuse-exact-read')) {
+    return result('insufficient', 'The comparison needs distinct, identified baseline and reuse strategies.');
   }
   if (baseline.repeatedReads <= candidate.repeatedReads || candidate.reads >= baseline.reads) {
     return result('reject', 'Fewer repeated reads did not produce fewer total calls.');
   }
-  const costUnits = ['workers', 'retries', 'setupReads', 'evidenceBytes', 'monitoringSteps', 'credits'];
+  const costUnits = ['workers', 'retries', 'setupReads', 'evidenceBytes', 'monitoringSteps',
+    'inputTokens', 'cachedInputTokens', 'outputTokens', 'credits'];
+  if (costUnits.some(unit => (baseline[unit] === null) !== (candidate[unit] === null))) {
+    return result('insufficient', 'One route lacks a matching cost measurement.');
+  }
   if (candidate.verifications < baseline.verifications || candidate.failedAttempts > baseline.failedAttempts ||
       costUnits.some(unit => baseline[unit] !== null && candidate[unit] !== null && candidate[unit] > baseline[unit])) {
     return result('reject', 'The candidate lost verification or increased other measured effort.');

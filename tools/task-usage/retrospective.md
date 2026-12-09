@@ -23,12 +23,12 @@ The file command also accepts a private JSON object with `controlled` (boolean) 
 | Evidence | Meaning |
 |---|---|
 | `caseId`, `phase`, `arm` | One outcome instance, `history` or `holdout`, and `baseline` or `candidate`. Trial cases use distinct tasks and source references. |
-| `initialScope`, `revisedScopes`, `sources`, `setup` | Original scope, one scope per revision when present, distinct authority kinds actually needed, and `cold` or `warm`. Flag a known change with `scopeChanged`. |
+| `initialScope`, `revisedScopes`, `sources`, `setup` | Original scope, exactly one scope per intervening revision, distinct authority kinds actually needed, and `cold` or `warm`. Omit the list only for a direct plan-to-close run. Flag a known change with `scopeChanged`. |
 | `outcomeKey`, `expectedFacts`, `actualFacts` | Common question type, independently established named facts with exact source revisions, and the facts actually returned. Values are nonempty strings. Both routes must meet the same requirements. |
 | `accessVerified`, `provenanceVerified`, `verificationPassed` | Host checks covering current authority to use the evidence, its origin and result quality. Preserve required independent review evidence on the receipt. |
-| `setupReads`, `repeatedReads`, `strategy` | Read subsets already inside the receipt total and the intervention tested. For the candidate use `reuse-exact-read` only when the operation log shows that strategy. |
+| `setupReads`, `repeatedReads`, `strategy` | Read subsets already inside the receipt total and the intervention tested. Verify `read-each-time` on the baseline and `reuse-exact-read` on the candidate against the operation logs. |
 
-The coordinator attests to the source checks and grouping. A digest identifies a receipt and cannot establish the truth of a claim. Use a distinct task ID for each disjoint attempt. Close a failed or abandoned attempt with `outcome.achieved: false`, the measured cumulative effort and its reason. Keep failures under the same case and arm. A retry already in a cumulative receipt must not be counted again as a separate task. Repeated copies count once. Conflicting copies prevent a recommendation. Open or malformed attempts require qualification. Partial or shared readings stay unknown. A control that cannot be checked stays unresolved.
+The coordinator attests to the source checks and grouping. A digest identifies a receipt and cannot establish the truth of a claim. Use a distinct task ID for each disjoint attempt. Close a failed or abandoned attempt with `outcome.achieved: false`, the measured cumulative effort and its reason. Keep failures under the same case and arm. A retry already in a cumulative receipt must not be counted again as a separate task. Repeated copies count once. Conflicting copies prevent a recommendation. Open or malformed attempts require qualification. Partial or shared readings stay unknown. One-sided measurement coverage prevents a proposal. An increase in any comparable token category or attributable credits rejects the proposed read optimisation.
 
 ## Controlled comparison
 

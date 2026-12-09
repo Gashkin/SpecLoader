@@ -77,11 +77,37 @@ test('scope drift, missing review and incomparable settings preclude a recommend
     row => { row.receipt.requiredReview = true; },
     row => { row.receipt.settings = { model: 'different' }; },
     row => { row.receipt.revision = 3; row.revisedScopes = [{ sources: 4 }]; },
+    row => { row.receipt.revision = 1; },
+    row => { row.revisedScopes = [{ sources: 4 }]; },
+    row => { row.receipt.revision = 3; },
     row => { row.receipt.stage = 'plan'; }
   ]) {
     const [base, candidate] = pair();
     edit(candidate);
     assert.equal(report([base, candidate]).decision, 'insufficient');
+  }
+});
+
+test('a strategy change must be identifiable on both arms before a proposal', () => {
+  for (const strategy of [undefined, 'reuse-exact-read', 'other']) {
+    const [base, candidate] = pair();
+    base.strategy = strategy;
+    assert.equal(report([base, candidate]).decision, 'insufficient');
+  }
+});
+
+test('fewer reads cannot mask token or credit regressions and asymmetric coverage', () => {
+  for (const unit of ['inputTokens', 'cachedInputTokens', 'outputTokens', 'credits']) {
+    const [base, candidate] = pair();
+    for (const row of [base, candidate]) {
+      row.receipt.settings = { model: 'fixture', effort: 'high', speed: 'normal', billingUnit: 'credits', rateDate: '2026-12-09' };
+    }
+    base.receipt.observed[unit] = measurement(100);
+    assert.equal(report([base, candidate]).decision, 'insufficient');
+    candidate.receipt.observed[unit] = measurement(150000);
+    assert.equal(report([base, candidate]).decision, 'reject');
+    candidate.receipt.observed[unit] = measurement(90);
+    assert.equal(report([base, candidate]).decision, 'propose');
   }
 });
 
@@ -122,7 +148,7 @@ test('the historical Work adapter detects a changed task recorded as one source 
   status.outcome.evidence = 'board-url returned Open';
   const plan = { taskId: 'second', stage: 'plan', scope: { sources: 1 } };
   const revised = { ...plan, stage: 'revise', previousDigest: digest(plan) };
-  const closed = { ...record('candidate').receipt, taskId: plan.taskId, scope: plan.scope,
+  const closed = { ...record('candidate').receipt, taskId: plan.taskId, scope: plan.scope, revision: 3,
     previousDigest: digest(revised), outcome: { achieved: true, evidence: 'run-url passed' } };
   const doc = { simple: { row: { url: 'board-url', Status: 'Open' }, request: 'Board status',
       receipt: status, authorityReads: 1, bootstrapReads: 2, verificationChecks: 1 },
