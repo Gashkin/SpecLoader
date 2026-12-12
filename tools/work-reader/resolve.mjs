@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateEvidence } from '../knowledge-pack/evidence.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const fail = message => { throw new Error(message); };
@@ -45,44 +46,35 @@ export async function resolve({ configFile, workId, packDirectory, archiveFile, 
   required(item.bundleRef, 'authorised bundle reference');
   required(item.version, 'pack version');
   sha(item.archiveSha256, 'archive digest');
+  // Independent extraction is safe only with both curator-supplied member pins.
+  const seedPin = sha(item.seedSha256, 'seed digest');
+  const briefingPin = sha(item.briefingSha256, 'briefing digest');
   if (!archiveFile || !packDirectory) fail('Verified archive and extracted pack are required');
   if (digest(await readFile(archiveFile)) !== item.archiveSha256) fail('Archive digest mismatch');
   const root = await realpath(packDirectory);
   if (!(await stat(root)).isDirectory()) fail('Pack is not a directory');
   const seedBytes = await readFile(await containedFile(root, 'seed.json'));
-  if (item.seedSha256 && digest(seedBytes) !== sha(item.seedSha256, 'seed digest')) fail('Seed digest mismatch');
+  if (digest(seedBytes) !== seedPin) fail('Seed digest mismatch');
   const seed = parse(seedBytes);
   if (seed.format !== 1 || seed.version !== item.version) fail('Pack version or format mismatch');
-  if (!Array.isArray(seed.sources) || !Array.isArray(seed.claims)) fail('Invalid pack contents');
+  const { sources } = validateEvidence(seed);
   const briefing = await readFile(await containedFile(root, 'briefing.md'));
-  if (item.briefingSha256 && digest(briefing) !== sha(item.briefingSha256, 'briefing digest')) fail('Briefing digest mismatch');
-  const sources = new Map();
-  for (const s of seed.sources) {
-    if (!s || typeof s.id !== 'string' || sources.has(s.id)) fail('Invalid or duplicate source ID');
-    if (!['complete', 'partial', 'unavailable'].includes(s.coverage)) fail('Invalid coverage: ' + s.id);
-    if (s.coverage !== 'unavailable') {
-      sha(s.sha256, 'digest for ' + s.id);
-      const bytes = await readFile(await containedFile(root, s.file));
-      if (digest(bytes) !== s.sha256) fail('Source digest mismatch: ' + s.id);
-    } else if (s.file !== undefined || s.sha256 !== undefined) fail('Unavailable source has bytes: ' + s.id);
-    if (s.coverage !== 'complete') required(s.limitation, 'limitation for ' + s.id);
-    sources.set(s.id, s);
+  if (digest(briefing) !== briefingPin) fail('Briefing digest mismatch');
+  if (sourceId !== undefined && !sources.has(sourceId)) fail('Unknown source ID: ' + sourceId);
+  const selected = sources.get(sourceId);
+  let excerpt = null;
+  for (const source of sources.values()) {
+    if (source.coverage === 'unavailable') continue;
+    sha(source.sha256, 'digest for ' + source.id);
+    const bytes = await readFile(await containedFile(root, source.file));
+    if (digest(bytes) !== source.sha256) fail('Source digest mismatch: ' + source.id);
+    // Return the exact bytes checked above, without reopening a mutable file.
+    if (source === selected) excerpt = bytes.toString('utf8');
   }
-  const claims = new Map();
-  for (const c of seed.claims) {
-    if (!c || typeof c.id !== 'string' || claims.has(c.id)) fail('Invalid or duplicate claim ID');
-    if (!Array.isArray(c.sources) || !c.sources.length) fail('Claim has no sources: ' + c.id);
-    for (const sid of c.sources) if (!sources.has(sid)) fail('Claim refers to missing source: ' + sid);
-    if (c.sources.some(sid => sources.get(sid).coverage !== 'complete')) required(c.qualification, 'qualification for ' + c.id);
-    claims.set(c.id, c);
-  }
-  if (sourceId && !sources.has(sourceId)) fail('Unknown source ID: ' + sourceId);
-  const selected = sourceId ? sources.get(sourceId) : undefined;
-  const excerpt = selected?.coverage === 'unavailable' ? null : selected ?
-    (await readFile(await containedFile(root, selected.file), 'utf8')) : undefined;
   return {
     workId, storyUrl: item.storyUrl, version: seed.version, captured: seed.captured,
     bundleRef: item.bundleRef, verifiedArchiveSha256: item.archiveSha256,
+    verifiedSeedSha256: seedPin, verifiedBriefingSha256: briefingPin,
     briefing: briefing.toString('utf8'),
     ...(selected ? { evidence: { id: selected.id, locator: selected.locator, revision: selected.revision,
       coverage: selected.coverage, limitation: selected.limitation ?? null, canonicalUrl: selected.url,
