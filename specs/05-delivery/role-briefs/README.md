@@ -10,6 +10,16 @@ Open a new top-level Work conversation. Give it the following short assignment w
 
 Record the opening assignment, revision, session reference or inspectable redacted evidence, and any inherited project context. Open both role links from the pinned revision. If the host cannot read the package or start a separate challenger, record the limitation. Label a serial challenge accurately.
 
+## Turn decisions into testable requirements
+
+Before drafting, use the [decision lookup](../../../docs/engineering/decision-lookup.md) for the intended behaviour. Check what already works. Narrow the gap or recommend consolidation if another Story covers it. Lookup stays read-only. Only a lead authorised to write may add a proposal to the existing Story.
+
+For each material decision, link the current owner’s evidence with a revision or access date. Explain what it changes in scope and give an observable pass and failure, or explain why it does not apply. Separate requirements from proposals and observed practice. Preserve replaced guidance and the evidence for its replacement.
+
+Challenge the draft with a changed source and a missing permission. Recheck dependent conclusions even if the quoted words still match. Record what must wait, the owner and the evidence needed to resume. Keep unrelated work moving. State the next permitted action and who decides it. A draft grants no approval.
+
+Use the [worked exercise](refinement-scenario.md) to check that a reader can apply the rule to a new example.
+
 ## Handoff and verification
 
 Record the outcome in the canonical task or discovery record. A resume handoff needs only the finding and its approval state, the package revision, links to the current evidence, changed assumptions, the outstanding decision and owner, and the next useful action. To resume, give a fresh reader that handoff and ask them to recover the recommendation, approval state and next action from its sources. Record what they recovered and correct material discrepancies.
