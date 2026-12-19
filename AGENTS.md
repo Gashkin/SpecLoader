@@ -1,5 +1,7 @@
 # SpecLoader agent entry points
 
+For contributor orientation, Story lookup and execution gates, use the [project guide](docs/engineering/project-guide.md).
+
 Notion is authoritative for product decisions, contracts, priorities and Story status. GitHub holds code and engineering guidance. GitHub Actions holds execution evidence. Refresh only sources relevant to the request; a dated pack is not live status or execution authority.
 
 For an ordinary status question, use current authorised evidence or read the named field directly in this session. Keep the work here when one direct read answers it. Before extra retrieval, checkpoint loading, delegation or retry, apply the [live routing procedure](tools/task-usage/routing.md). Apply it from the outset when an allowance or required review is involved. A denied grant or shared quota pauses the affected work until restoration is confirmed. Record a new decision when the task changes.

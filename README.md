@@ -4,13 +4,11 @@ Evidence-based discovery, assessment and improvement of governed software develo
 
 SpecLoader helps software projects understand how they actually work, identify gaps and contradictions, and make evidence-based improvements to their development practices.
 
-It is an independent product and repository. It is not part of Household Budget Manager (HBM); HBM is intended to be its first brownfield pilot and consumer.
+SpecLoader is its own first internal consumer. Household-Finance-App is the first external brownfield pilot. Work in that project requires separate authorisation.
 
-Product requirements, priorities, delivery decisions and Story status are maintained in the SpecLoader Notion project. This repository is the source of truth for source code, engineering specifications, architecture, ADRs, tests and engineering guidance.
+## Start here
 
-## Project status
-
-SpecLoader is in its initial foundation stage. Product discovery and refinement are ongoing. This repository currently establishes the independent project home and its initial repository validation.
+Use the [project guide](docs/engineering/project-guide.md) to find a Story, trace a decision or contribute a change. Agents should start with [AGENTS.md](AGENTS.md). Product decisions and contracts live in Notion, engineering artefacts in GitHub and run evidence in GitHub Actions.
 
 ## Governance
 
@@ -18,7 +16,7 @@ Changes are developed on short-lived branches and proposed through pull requests
 
 No credentials, tokens, passwords or environment-specific secrets belong in this repository.
 
-[Engineering assurance policy](docs/engineering/assurance.md) and [worked examples](docs/engineering/assurance-examples.md) describe approved quality, evidence, review and merge requirements. The policy does not itself enforce CI; see SL-T-003 for automation.
+[Engineering assurance policy](docs/engineering/assurance.md) and [worked examples](docs/engineering/assurance-examples.md) describe approved quality, evidence, review and merge requirements. The policy does not itself enforce CI; check the actual runs on each PR.
 
 ## Knowledge packs
 
