@@ -24,7 +24,7 @@ A role label or shared GitHub account does not prove reviewer independence. Reta
 Apply the baseline to each PR. Use the actual change and its risk to determine which checks apply and what additional evidence they need. The Low-risk wording example shows how an editorial change satisfies the baseline.
 
 1. An approved Story/implementation contract states outcome, scope, acceptance criteria, risk and planned assurance. Implementation requires a **separate explicit execution instruction**.
-2. Relevant acceptance criteria are demonstrated, not assumed from task closure or green CI.
+2. Relevant acceptance criteria are demonstrated, not assumed from task closure or green CI. [Trace the delivered behaviour to applicable decisions](verify-decisions.md), including omissions in the contract.
 3. All **applicable configured required checks** complete successfully. Behavioural changes have relevant automated tests, or an explicit reason for not adding/updating tests accepted through review. Non-behavioural changes run applicable checks and add runtime tests only where warranted.
 4. Evidence is inspectable from the PR, associated with the **exact PR head** and relevant current integration/base state. A status badge without accessible proof is insufficient.
 5. The implementer triggers **one independent fresh-context GPT review** and retains its exact head/base, reviewer, verdict, findings, sources and limitations. The implementer dispositions findings and verifies corrections.
@@ -81,4 +81,4 @@ Prefer GitHub-native controls and configured existing actions, then maintained t
 
 **Enforcement reality:** The repository checks required files, exercises knowledge-pack replay and tests Work reader routing on synthetic inputs. Each workflow provides evidence for the behaviour it exercises. The controls above are mandatory **policy obligations**, some still procedural. **SL-T-003** owns later executable CI configuration and positive/negative enforcement demonstrations; **SL-T-005** owns broader contributor/agent onboarding. The presence of this Markdown file, a passing structure check or a successful knowledge-pack replay does not establish that all merge gates are technically enforced.
 
-See [worked assurance scenarios](assurance-examples.md) for expected evidence and blocking decisions.
+See [worked assurance scenarios](assurance-examples.md) for expected evidence and blocking decisions. Practise with the [weekly counts exercise](verification-exercise.md).
