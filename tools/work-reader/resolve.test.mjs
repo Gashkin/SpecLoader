@@ -34,6 +34,11 @@ test('exact-ID routing, distinct evidence, integrity and failures', async t => {
   const opened = await call('SL-T-004', 'decision');
   assert.equal(opened.evidence.excerpt, source);
   assert.equal(opened.evidence.canonicalUrl, 'https://example.org/decision');
+  assert.equal(opened.verifiedSeedSha256, config.workItems[0].seedSha256);
+  assert.equal(opened.verifiedBriefingSha256, config.workItems[0].briefingSha256);
+  assert.equal(opened.captured, seed.captured);
+  assert.equal(opened.evidence.locator, 'Decision section');
+  assert.equal(opened.evidence.revision, 'v1');
   const otherPack = path.join(root, 'other-pack');
   await mkdir(otherPack);
   const otherArchive = path.join(root, 'other-release.zip');
@@ -93,6 +98,9 @@ test('exact-ID routing, distinct evidence, integrity and failures', async t => {
   seed.claims[0].qualification = 'Outcome not verified';
   seed.sources[0].coverage = 'unavailable'; delete seed.sources[0].file; delete seed.sources[0].sha256;
   await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
+  await assert.rejects(call(), /Missing evidence/);
+  seed.claims[0].state = 'unknown';
+  await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
   assert.equal((await call('SL-T-004','decision')).evidence.excerpt, null);
   seed.sources[0].coverage = 'complete'; seed.sources[0].file = '../outside'; seed.sources[0].sha256 = hash(source);
   await saveSeed(); config.workItems[0].seedSha256 = hash(JSON.stringify(seed)); await save();
@@ -106,5 +114,75 @@ test('exact-ID routing, distinct evidence, integrity and failures', async t => {
   } catch (error) {
     if (error.code !== 'EPERM' || process.platform !== 'win32') throw error;
     t.diagnostic('Windows runner does not permit creating file symlinks; ../ traversal was checked');
+  }
+});
+
+async function release(t) {
+  const root = await mkdtemp(path.join(tmpdir(), 'reader-pins-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const configFile = path.join(root, 'lookup.json');
+  const archiveFile = path.join(root, 'release.zip');
+  const packDirectory = path.join(root, 'extract');
+  await mkdir(packDirectory);
+  const seedFile = path.join(packDirectory, 'seed.json');
+  const briefingFile = path.join(packDirectory, 'briefing.md');
+  const seed = { format: 1, captured: '2026-12-01', version: 'v1',
+    sources: [{ id: 'board', locator: 'Decision', revision: 'r1', url: 'https://example.org/board',
+      file: 'source.txt', sha256: hash('evidence'), coverage: 'complete' }],
+    claims: [{ id: 'old', text: 'Old decision', sources: ['board'], state: 'superseded', supersededBy: 'new' },
+      { id: 'new', text: 'New decision', sources: ['board'], state: 'decision' }] };
+  const item = { id: 'EX-T-001', storyUrl: 'https://example.org/item', bundleRef: 'example',
+    archiveSha256: hash('archive'), version: 'v1', briefingSha256: hash('briefing') };
+  await writeFile(archiveFile, 'archive');
+  await writeFile(briefingFile, 'briefing');
+  await writeFile(path.join(packDirectory, 'source.txt'), 'evidence');
+  async function configure(overrides = {}) {
+    const raw = JSON.stringify(seed);
+    await writeFile(seedFile, raw);
+    await writeFile(configFile, JSON.stringify({ format: 1, workItems: [
+      { ...item, seedSha256: hash(raw), ...overrides }] }));
+  }
+  const open = () => resolve({ configFile, workId: item.id, packDirectory, archiveFile });
+  await configure();
+  return { open, configure, seed, seedFile, briefingFile };
+}
+
+test('a valid archive cannot excuse missing pins or substituted same-version files', async t => {
+  const { configure, open, briefingFile, seedFile, seed } = await release(t);
+  for (const field of ['seedSha256', 'briefingSha256']) {
+    for (const value of [undefined, null, '', 'bad']) {
+      await configure({ [field]: value });
+      await assert.rejects(open(), /Invalid (seed|briefing) digest/);
+    }
+  }
+  await configure();
+  await writeFile(seedFile, JSON.stringify({ ...seed, captured: '2026-12-02' }));
+  await assert.rejects(open(), /Seed digest mismatch/);
+  await configure();
+  await writeFile(briefingFile, 'different briefing, same version');
+  await assert.rejects(open(), /Briefing digest mismatch/);
+});
+
+test('a freshly pinned seed must have a valid supersession chain and provenance', async t => {
+  const { open, configure, seed } = await release(t);
+  assert.equal((await open()).briefing, 'briefing');
+  const original = structuredClone(seed);
+  for (const [mutate, expected] of [
+    [s => { s.claims[0].supersededBy = 'absent'; }, /Missing superseding/],
+    [s => { s.claims[0].supersededBy = 'old'; }, /Cyclic/],
+    [s => { s.claims[1].state = 'proposal'; }, /must reach a decision/],
+    [s => { s.claims[1].supersededBy = 'old'; }, /Unexpected supersession/],
+    [s => { delete s.captured; }, /capture date/],
+    [s => { s.sources[0].revision = ' '; }, /revision/],
+    [s => { delete s.sources[0].locator; }, /locator/],
+    [s => { delete s.sources[0].url; }, /url/],
+    [s => { s.sources[0].url = 'file:///private'; }, /Invalid source URL/],
+    [s => { s.sources = []; }, /nonempty sources/],
+    [s => { s.claims = []; }, /nonempty claims/],
+  ]) {
+    Object.assign(seed, structuredClone(original));
+    mutate(seed);
+    await configure();
+    await assert.rejects(open(), expected);
   }
 });
