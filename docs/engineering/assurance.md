@@ -76,7 +76,7 @@ Give the reviewer the user's request and source pointers. Link the diff directly
 >
 > In your review, explain what was at stake, what you found and why the concern stands or falls, even on PASS. Distinguish a defect to fix from a trade-off, missing proof or a product choice for Ger. State limits and who needs to act. A sound design needs no invented finding.
 
-For example, part of a PASS on a command-line change might read, “Could the new progress message break scripts that parse JSON? The existing test only checks the exit code. I captured both streams on a two-file run. Progress went to stderr and stdout parsed as one JSON array. That resolves my concern for normal runs. I didn't exercise cancellation.”
+For example, part of a PASS on a command-line change might read, “Could the new progress message break scripts that parse JSON? The existing test only checks the exit code. I captured both streams on a two-file run. Progress went to stderr and stdout parsed as one JSON array. That resolves my concern for this two-file run. I didn't exercise larger batches or cancellation.”
 
 Use that judgement within the existing review record, alongside the revision, evidence and verdict required above. No separate report or additional reviewer is needed.
 
