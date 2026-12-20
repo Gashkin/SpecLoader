@@ -66,6 +66,20 @@ A policy or risk-profile change that affects open PRs requires the governed impa
 4. A material change of scope, contract, risk or impact returns for the relevant product decision and assurance reassessment. If another review becomes necessary, justify it on those grounds rather than enforcing routine repeats.
 5. Before Ger accepts/merges, confirm the branch is current with the target, no conflicts or blocking findings remain and required checks verify the *current* head and integration state. If main advanced, update/reconcile and rerun required checks. A historical green run or review does not cover changed content.
 
+### Hand off the review
+
+Give the reviewer the user's request and source pointers. Link the diff directly so they can form a view before reading the PR discussion. Adapt this assignment to the change.
+
+> Review [request] against [base…head diff]. Start with the outcome the user needs and follow the changed behaviour. Before relying on the author's explanation, identify the strongest plausible way this design could let the user down even with green checks. Would a simpler approach avoid the risk?
+>
+> Test that concern with a concrete case or trace. Independently retrieve [Story and contract], [current decisions], relevant source, tests and [run logs]. Seek evidence that could overturn your first impression. Then weigh the author's rationale. Mention any early exposure that could have influenced you.
+>
+> In your review, explain what was at stake, what you found and why the concern stands or falls, even on PASS. Distinguish a defect to fix from a trade-off, missing proof or a product choice for Ger. State limits and who needs to act. A sound design needs no invented finding.
+
+For example, part of a PASS on a command-line change might read, “Could the new progress message break scripts that parse JSON? The existing test only checks the exit code. I captured both streams on a two-file run. Progress went to stderr and stdout parsed as one JSON array. That resolves my concern for this two-file run. I didn't exercise larger batches or cancellation.”
+
+Use that judgement within the existing review record, alongside the revision, evidence and verdict required above. No separate report or additional reviewer is needed.
+
 ## Failures, technical debt and exceptions
 
 - **Required failure or CI infrastructure error:** block. Fix/restabilise and rerun to a successful required outcome. A repeatable failure gets tracked remediation but remains blocking; an isolated infrastructure failure followed by a successful rerun does not automatically require a debt Story.
