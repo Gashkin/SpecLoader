@@ -28,3 +28,19 @@ For authorised work, start a short-lived branch from current `main`. Keep one St
 Use the [engineering assurance policy](assurance.md) for role boundaries and review, including the SL-D-006 decision that supersedes the older Copilot sequence. The implementer invokes one independent fresh-context GPT reviewer, records the verdict and verifies corrections. See the [worked examples](assurance-examples.md) for evidence and blocking cases.
 
 **GitHub Actions** holds run evidence. From the PR’s Checks tab, open the relevant jobs and logs. Match the tested revision to the PR head and current base. A workflow file describes intent. Only the run shows what executed. Missing or failed required checks block merge. Bring the evidence to Ger for separate acceptance and merge decisions.
+
+## Coordinate one authorised Story
+
+Carry the work forward in the current session. At each change of responsibility, decision or hold, leave a short entry on the Story or PR. Link back to unchanged evidence. Keep private details with their owner.
+
+> When · actor · step → next step or hold · operation and target · authority (scope, contract version, risk, approval and execution references) · result and evidence at the relevant revision · limits · next owner, action and condition
+
+**Before acting**, check that the Story, authority, access and relevant revisions still match the proposed operation. A handoff grants nothing. If a source changes, recheck what depends on it even when the wording looks familiar. If evidence or permission is missing, name the affected action, who can unblock it and what to recheck. Continue unrelated permitted work. Resume only after verifying the missing condition. Return material changes in scope, risk or contract to Ger.
+
+- **Refinement to implementation.** Record the last supported decision. Once both approval and execution gates above are met, the implementer can take the scoped change through verification without asking Ger to relay routine steps.
+- **Verification to review.** [Trace the decisions](verify-decisions.md) against the full diff. Link each criterion to its observed result or gap. Name the base, head and any generated merge separately. The implementer starts the [independent review](assurance.md#hand-off-the-review) and records its limits.
+- **Review to handoff.** Keep the original verdict attached to the reviewed revision. Record the disposition of each finding and who verified any correction. If head or base changes, refresh the diff and applicable checks before claiming readiness. A missing or failed required check blocks merge.
+
+For example, “Reviewer passed A with one observation. Implementer corrected the example on B and checked the new wording. Required tests on B are pending. Implementer will inspect the job logs.” Calling B independently reviewed would lose the distinction.
+
+**Hand back to Ger.** In both PR and handoff, lead with the outcome, then cover the entire diff under **Changes by concept**. Explain behaviour, internal changes, tests, configuration, guidance and corrections where relevant. Identify what remains unproven. Check that another reader can recover what changed, what is blocked and who may act next from the linked evidence alone. Leave acceptance and merge as separate decisions for Ger.
