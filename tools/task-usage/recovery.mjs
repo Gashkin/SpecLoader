@@ -49,6 +49,18 @@ function load(file, expected) {
   return state;
 }
 
+export function currentAttempts(file, op) {
+  return load(file, op).attempts;
+}
+
+// Local provider binding: only the next durable intent following this inspection.
+export function pendingAttempt(file, op, prefix, attempt) {
+  const { history, attempts } = load(file, op);
+  const last = history.at(-1);
+  return last?.status === 'intent' && last.attempt === attempt &&
+    same(attempts, [...prefix, attempt]);
+}
+
 // A fresh challenge binds the observation to this probe and the whole attempted prefix.
 // The host must be able to exclude in-flight or delayed work before declaring non-start.
 async function observe(host, op, attempts) {
@@ -169,6 +181,9 @@ export async function recover(file, expected, plan, host) {
       if (review.action !== 'independent-review') return record(denied);
       state.route = review;
     }
+    // A known denial should not consume an attempt. The provider checks again at dispatch.
+    if (op.action === 'change' && host.canDispatch &&
+        await host.canDispatch(structuredClone(op)) !== true) return record(denied);
     const attempt = randomUUID();
     attempts.push(attempt);
     record({ status: 'intent', attempt, evidence: observation.evidence, owner: 'coordinator',
