@@ -57,7 +57,7 @@ async function observe(host, op, attempts) {
   if (!same(reply?.probe, probe) || !ref(reply.evidence)) return null;
   const { status, evidence, attempt, result } = reply;
   if (status === 'not-started' && same(reply, { probe, status, evidence })) return { status, evidence };
-  if (status === 'started' && attempts.includes(attempt) && ref(result) &&
+  if (status === 'started' && ref(attempt) && ref(result) &&
       same(reply, { probe, status, evidence, attempt, result })) return { status, evidence, attempt, result };
   return null;
 }
@@ -83,6 +83,20 @@ function route(state, plan, action, proof) {
   return decideRoute(plan, facts, previous);
 }
 
+// The launch decision and the latest receipt can advance independently.
+// Remember observed review evidence even when a later checkpoint or dispatch is denied.
+function acceptPlan(state, plan) {
+  if (plan?.taskId !== state.op.id || !Number.isSafeInteger(plan.revision) || plan.revision < 1) return false;
+  const fingerprint = digest(plan);
+  if (state.op.action === 'review' && (plan.reviewStartedEvidence || plan.reviewEvidence)) {
+    state.reviewBarrier = { revision: plan.revision, fingerprint };
+  }
+  if (state.plan && (plan.revision < state.plan.revision ||
+      (plan.revision === state.plan.revision && fingerprint !== state.plan.fingerprint))) return false;
+  state.plan = { revision: plan.revision, fingerprint };
+  return plan.requiredReview === true;
+}
+
 // host.current() independently resolves the approved operation, or returns null on any gap.
 // The open plan is dedicated to this operation. This component grants no external access.
 export async function recover(file, expected, plan, host) {
@@ -101,24 +115,30 @@ export async function recover(file, expected, plan, host) {
     if (!observation) return record(unresolved);
     if (observation.status === 'started') {
       const { attempt, result, evidence } = observation;
-      if (attempt !== attempts.at(-1) || (state.result && result !== state.result)) {
-        state.conflict = true;
-        return record(conflict);
+      if (attempt !== attempts.at(-1) || state.excludedThrough === attempts.length ||
+          (state.result && result !== state.result)) {
+        state.conflict = { ...conflict, evidence, attempt };
+        return record(state.conflict);
       }
       state.result = result;
       return record({ status: 'reconciled', attempt, result, evidence, owner: 'coordinator',
         next: op.action === 'review' ? 'Collect the existing review.' : 'Verify the existing change.' });
     }
     if (state.result) {
-      state.conflict = true;
-      return record(conflict);
+      state.conflict = { ...conflict, evidence: observation.evidence };
+      return record(state.conflict);
     }
+    // A definitive exclusion covers the entire attempted prefix, even after later holds.
+    state.excludedThrough = attempts.length;
+    state.nonStartEvidence = observation.evidence;
     return null;
   }
 
   try {
-    if (state.conflict) return conflict;
-    if (plan.taskId !== op.id || plan.requiredReview !== true || !(await current())) return record(denied);
+    if (state.conflict) return state.conflict;
+    if (!acceptPlan(state, plan)) return record(denied);
+    save(file, state);
+    if (!(await current())) return record(denied);
     const checkpointRoute = route(state, plan, 'load-checkpoint');
     if (checkpointRoute.action !== 'load-checkpoint') return record(denied);
     const resumed = await resumeWork({
@@ -142,6 +162,9 @@ export async function recover(file, expected, plan, host) {
     if (attempts.length >= 2) return record({ ...hold('Retry exhausted',
       'Investigate both attempts and obtain a new decision.'), evidence: observation.evidence });
     if (op.action === 'review') {
+      if (state.reviewBarrier) return record({ ...hold('Existing review evidence',
+        'Reconcile the recorded review with the provider.', 'review coordinator'),
+        evidence: state.reviewBarrier.fingerprint });
       const review = route(state, plan, 'independent-review', observation.evidence);
       if (review.action !== 'independent-review') return record(denied);
       state.route = review;

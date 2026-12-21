@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { begin, recover } from './recovery.mjs';
@@ -38,7 +40,7 @@ for (const action of ['change', 'review']) {
     assert.deepEqual(f.counts(), { calls: 1, effects: 0 });
   });
 
-  test(action + ' / two proven non-starts exhaust the durable retry allowance', t => {
+  test(action + ' / two proven non-starts exhaust the durable retry allowance', async t => {
     const f = setup(t, action);
     held(f.run('reject'));
     held(f.run('reject'));
@@ -49,6 +51,11 @@ for (const action of ['change', 'review']) {
     assert.equal(new Set(attempts).size, 2);
     assert.deepEqual(history.filter(e => e.status === 'intent').map(e => e.attempt), attempts);
     assert.equal(history.at(-1).evidence, 'unused-ticket');
+    const later = await f.resume({ inspect: probe => ({ probe, status: 'started',
+      evidence: 'late-start', result: 'existing', attempt: attempts.at(-1) }) });
+    assert.equal(later.reason, 'Contradictory evidence');
+    assert.equal(f.run().reason, 'Contradictory evidence');
+    assert.deepEqual(f.counts(), { calls: 2, effects: 0 });
   });
 
   test(action + ' / no dispatch on missing, stale, denied or contradictory evidence', async t => {
@@ -60,12 +67,23 @@ for (const action of ['change', 'review']) {
       probe => ({ probe: { ...probe, nonce: 'old' }, status: 'not-started', evidence: 'old' }),
       probe => ({ probe: { ...probe, attempts: [] }, status: 'not-started', evidence: 'wrong-prefix' }),
       probe => ({ probe, status: 'not-started', evidence: 'mixed', result: 'existing' }),
-      probe => ({ probe, status: 'started', evidence: 'other', result: 'existing', attempt: 'wrong' }),
     ]) held(await f.resume({ inspect }));
     assert.equal(f.counts().calls, 0);
     assert.doesNotMatch(readFileSync(f.file, 'utf8'), /private timeout/);
     assert.equal(f.run().status, 'reconciled');
     assert.deepEqual(f.counts(), { calls: 1, effects: 1 });
+  });
+
+  test(action + ' / a provider cannot reverse definitive non-start or claim an unknown attempt', async t => {
+    for (const foreign of [false, true]) {
+      const f = setup(t, action);
+      assert.equal(f.run('reject').reason, 'Confirmed non-start');
+      const result = await f.resume({ inspect: probe => ({ probe, status: 'started', evidence: 'later',
+        result: 'existing', attempt: foreign ? 'unknown' : probe.attempts.at(-1) }) });
+      assert.equal(result.reason, 'Contradictory evidence');
+      assert.equal(f.run().reason, 'Contradictory evidence');
+      assert.deepEqual(f.counts(), { calls: 1, effects: 0 });
+    }
   });
 
   test(action + ' / recheck exact identity, revisions and authority, including after inspection', async t => {
@@ -122,12 +140,32 @@ test('provider ticket must survive, even when the journal has no acknowledgement
   assert.equal(readFileSync(f.path('calls'), 'utf8').trim().split('\n').length, 2);
 });
 
-test('routing policy still blocks unaffordable checkpoints and previously started reviews', async t => {
+test('routing still blocks an unaffordable checkpoint', async t => {
   const f = setup(t, 'review');
   held(await f.resume({}, { ...f.plan, allowance: { unit: 'reads', limit: 0 } }));
-  held(await f.resume({}, { ...f.plan, reviewStartedEvidence: 'existing-review' }));
-  held(await f.resume({}, { ...f.plan, reviewEvidence: 'existing-verdict' }));
   assert.deepEqual(f.counts(), { calls: 0, effects: 0 });
-  assert.equal(f.run().status, 'reconciled');
-  assert.equal(f.journal().route.reviewDispatched, true);
 });
+
+for (const field of ['reviewStartedEvidence', 'reviewEvidence']) {
+  test('a newer ' + field + ' survives restart and cannot be bypassed with the original plan', async t => {
+    const f = setup(t, 'review');
+    f.run('before');
+    assert.equal(f.journal().route.reviewDispatched, true);
+    const count = { value: 1, attribution: 'task', source: 'fixture' };
+    writeFileSync(f.path('revision'), JSON.stringify({
+      operation: 'revise', taskId: f.op.id, reason: 'Existing review', [field]: 'external-receipt',
+      observed: { workers: count, verifications: count },
+      remaining: { reviewer: { typical: { verifications: 1 }, high: { verifications: 1 } } },
+    }));
+    execFileSync(process.execPath, [fileURLToPath(new URL('./estimate.mjs', import.meta.url)),
+      f.path('revision'), f.path('v2'), '--previous', f.path('plan')]);
+    const v2 = JSON.parse(readFileSync(f.path('v2')));
+    held(await f.resume({}, v2));
+    held(f.run());
+    assert.equal(f.journal().plan.revision, 2);
+    assert.ok(f.journal().reviewBarrier);
+    held(await f.resume({}, { ...v2, [field]: null }));
+    held(await f.resume({}, { ...v2, revision: 3, [field]: null }));
+    assert.deepEqual(f.counts(), { calls: 0, effects: 0 });
+  });
+}
