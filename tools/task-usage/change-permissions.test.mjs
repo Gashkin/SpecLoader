@@ -138,3 +138,40 @@ test('reconcile an existing effect under read-only access without reissuing it',
   assert.deepEqual(f.counts(), { calls: 1, effects: 1 });
   assert.equal(f.decisions().filter(d => d.operation === 'append' && d.stage === 'provider').length, 1);
 });
+
+for (const operation of ['inspect', 'append']) {
+  test(operation + ' expires during audit flush before provider entry', async t => {
+    const f = setup(t);
+    const { end } = f.get(operation + '.grant');
+    // Advance the clock only when the provider-stage allow is on disk.
+    t.mock.method(Date, 'now', () => {
+      const last = f.raw('decisions').trim().split('\n').at(-1);
+      const entry = last && JSON.parse(last);
+      return entry?.operation === operation && entry.stage === 'provider' ? end : end - 1;
+    });
+    const result = await f.resume();
+    assert.deepEqual(f.counts(), { calls: 0, effects: 0 });
+    assert.equal(f.raw('inspections').length, operation === 'inspect' ? 0 : 1);
+    assert.equal(result.status, 'hold');
+    const last = f.decisions().at(-1);
+    assert.equal(last.operation, operation);
+    assert.equal(last.allowed, false);
+    assert.equal(last.reason, 'expired');
+  });
+
+  test(operation + ' holds on an incomplete audit tail and preserves the fragment', async t => {
+    const f = setup(t);
+    const damage = () => writeFileSync(f.path('decisions'), '{"key":"abc', { flag: 'a' });
+    if (operation === 'inspect') damage();
+    const result = await f.resume({ dispatch(request, attempt) {
+      if (operation === 'append') damage();
+      f.host.dispatch(request, attempt);
+    } });
+    assert.deepEqual(f.counts(), { calls: 0, effects: 0 });
+    assert.equal(f.raw('inspections').length, operation === 'inspect' ? 0 : 1);
+    assert.equal(result.status, 'hold');
+    assert.ok(f.raw('decisions').endsWith('{"key":"abc'));
+    assert.equal(f.run().status, 'hold');
+    assert.deepEqual(f.counts(), { calls: 0, effects: 0 });
+  });
+}

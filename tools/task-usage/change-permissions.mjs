@@ -35,9 +35,24 @@ function check(grant, expected, revision, now) {
   if (grant.revoked === true) return 'revoked';
   if (grant.revision !== revision) return 'stale';
   if (!same(grant, { scope: expected, revision, start, end, revoked: false })) return 'scope';
+  return validity(grant, now);
+}
+
+function validity({ start, end }, now) {
+  if (!Number.isSafeInteger(now)) return 'invalid';
   if (now < start) return 'future';
   if (now >= end) return 'expired';
   return 'allowed';
+}
+
+// This small, private fixture has a single writer. A crash may leave a partial
+// final line. Preserve it for recovery instead of joining it to a new decision.
+function audit(file, decision) {
+  const history = readFileSync(file, 'utf8');
+  if (history && !history.endsWith('\n')) return false;
+  appendFileSync(file, JSON.stringify(decision) + '\n',
+    { flag: constants.O_APPEND | constants.O_WRONLY, flush: true });
+  return true;
 }
 
 export function changeHost(dir, op, provider) {
@@ -48,21 +63,30 @@ export function changeHost(dir, op, provider) {
   function permit(operation, stage, matches) {
     let reason = 'unavailable';
     let revision = null;
+    let grant;
+    let at = Date.now();
     try {
       const version = read(path(operation + '.revision'));
       if (Number.isSafeInteger(version) && version > 0) revision = version;
-      const grant = read(path(operation + '.grant'));
+      grant = read(path(operation + '.grant'));
       if (!matches()) reason = 'request';
       else if (operation === 'append' && !same(current(), op)) reason = 'authority';
-      else reason = check(grant, scope(operation, op), revision, Date.now());
+      else {
+        at = Date.now();
+        reason = check(grant, scope(operation, op), revision, at);
+      }
     } catch { /* Missing or malformed authority is never a grant. */ }
     const allowed = reason === 'allowed';
-    const decision = { key, at: Date.now(), operation, stage, revision, allowed, reason };
+    const decision = { key, at, operation, stage, revision, allowed, reason };
     try {
-      appendFileSync(path('decisions'), JSON.stringify(decision) + '\n',
-        { flag: constants.O_APPEND | constants.O_WRONLY, flush: true });
+      if (!audit(path('decisions'), decision) || !allowed) return false;
+      // The clock can cross the exclusive end during a blocking flush.
+      const now = Date.now();
+      const final = validity(grant, now);
+      if (final === 'allowed') return true;
+      audit(path('decisions'), { ...decision, at: now, allowed: false, reason: final });
+      return false;
     } catch { return false; }
-    return allowed;
   }
 
   // A read alone cannot dispatch. Consume a successful non-start observation once,
