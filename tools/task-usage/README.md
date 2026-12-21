@@ -86,3 +86,30 @@ node tools/task-usage/estimate.mjs tools/task-usage/implementation.example.json 
 The example totals 25,000 uncached input, 20,000 cached input and 5,000 output tokens in its typical scenario. Replace the illustrative quantities with your own assumptions or collect comparable runs. The command does not apply billing rates to tokens.
 
 When a total is unknown, `forecastFloor` records the minimum supported by the current allocations and prior measurements. The allowance can already be exceeded on that evidence. For example, 4 reads already measured plus 3 committed and 2 remaining require at least 9 reads even if the latest counter is unavailable. Whole-task history cannot determine the missing portion of a partially specified role budget.
+
+## Recover a local operation after an interruption
+
+Run from the repository root with Node 22 or later.
+
+```sh
+node tools/task-usage/recovery-demo.mjs
+node --test tools/task-usage/recovery.test.mjs tools/work-reader/resume.test.mjs
+```
+
+The [demo](recovery-demo.mjs) uses temporary private directories. For each of a ledger entry and a simulated review queue entry, it exits just before the provider call (71) or after the append but before acknowledgement (72). Two new processes then resume. Each output row should show one call and one effect in total, with the same result ID on both resumes. The tests also interrupt a call with no outcome (73). Both resumes must hold. The demo removes its temporary files.
+
+### How to interpret a recovery
+
+- **Reconciled** means the provider identified the recorded attempt. Verify the change or collect the existing review. A queue entry proves no verdict.
+- **Hold** names the owner and evidence to recover. Restore access or check the authoritative history, then resume the same operation. Keep a corrupt journal for investigation. Never recreate a lost journal to force a retry.
+- A pre-issued ticket and a consistent synchronous call log can prove no effect started in this fixture. A timeout, missing row or empty search cannot. Intent consumes an attempt even if the process exits immediately. At most one further attempt is possible after fresh positive proof. A later start for a definitively excluded attempt or a reversal of a known result requires investigation.
+
+### Host boundary
+
+[Recovery](recovery.mjs) assumes one trusted local writer, a stable private directory, and no rollback of storage. Call `begin(file, op)` exclusively once. Use opaque non-secret references for every field shown in the demo. Bind the request and its preconditions immutably. Keep the same independently supplied operation and the latest revision of its dedicated open estimator plan for `recover(file, op, plan, host)`. An older plan or changed content at the same revision cannot authorise dispatch. Evidence of a started or completed review blocks relaunch across restarts. Journal replacement is atomic for process restarts. Checksums detect accidental damage. They cannot authenticate a malicious writer or detect restoration of all stores to an old snapshot.
+
+The host supplies three fixed functions. Its `current()` must resolve the exact operation from current authority, including approval, execution, access and versions, returning null on any gap. The [checkpoint reader](../work-reader/resume.md) rechecks those claims and [routing](routing.md) gates checkpoint loading and simulated review admission. Neither grants write access. Only the trusted host binds the local change.
+
+`inspect(probe)` must independently establish one result for the operation or exclude all outstanding and delayed starts through the given attempts. Echo the fresh probe, status and evidence reference, plus result and attempt identifiers for a start. Return null if uncertain. `dispatch(op, attempt)` performs one synchronous local effect with no internal retries. The coordinator always checks provider evidence before reporting success.
+
+This exercise does not connect to live services, enforce permissions across hosts, cover concurrent writers or promise exactly-once delivery. A live adapter would need trustworthy provider identities, atomic preconditions and evidence that rules out late delivery.
