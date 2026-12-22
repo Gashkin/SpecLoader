@@ -144,3 +144,21 @@ This checks routing under a single trusted writer. It cannot detect a provider
 that fabricates the log, prove live storage behaviour or prevent a misroute at
 runtime. For another adapter, establish the intended resource from the approved
 request and verify the effect through a source independent of the adapter’s lookup.
+
+## Check local change permissions
+
+Run `node tools/task-usage/recovery-demo.mjs permissions` with Node 22 or later. To reproduce the denial and recovery checks run `node --test tools/task-usage/change-permissions.test.mjs tools/task-usage/recovery.test.mjs`.
+
+The demo interrupts a change just before dispatch. The fixture owner revokes append and starts a fresh process. Look for an inspection count of two (one per process), a hold and zero calls or effects. The owner then issues a current append grant. The restored and repeated runs should both reconcile with one append call and one effect in total. The fixture deletes its private files at exit.
+
+### What the adapter enforces
+
+[Change permissions](change-permissions.mjs) wraps the local provider in [the T26 demo](recovery-demo.mjs). Only the trusted fixture provisions the fixed actor, project, operation and resource. It issues one exact grant per operation using compact JSON, an independent revision file and a one-hour interval in UTC epoch milliseconds (start inclusive, end exclusive). Protected files and the local clock are trusted. A routing recommendation, caller claim or checkpoint cannot issue a grant.
+
+- Inspection checks its own grant and the probe against the current operation and journal. Missing access withholds the result. A recorded effect can still be reconciled after append is revoked.
+- Recovery checks append before spending an attempt. The provider checks again against the live grant, revision, full approved operation including execution authority, and next recorded intent after successful non-start evidence. A late denial can consume that intent. Never clear attempts to get another retry.
+- The private decisions file records the operation digest, time, operation, stage, current policy revision when available and a bounded allow or deny reason. An unterminated audit record blocks further calls and stays intact for owner repair. After flushing an allow, the adapter checks time again immediately before handoff. If the grant expired during the flush, a denial supersedes that allow. A recorded allow does not establish delivery. Check the provider call log and ledger separately. Earlier recovery holds, including an unavailable operation, are recorded in the recovery journal.
+
+On a hold, the authority owner checks the affected grant, approval, execution and live revision. For renewal, advance that operation's revision and issue the matching grant. For an audit failure the host owner must restore the private sink and its history. For uncertain delivery the provider owner must establish the result or definitive non-start. Resume through recovery with the original journal and current plan. A held write does not revoke a separate inspection grant.
+
+This is a synchronous, single-coordinator example with synthetic authority. The fixture's test harness has privileged access to set up faults and count effects. It cannot protect against direct filesystem access, hostile host code, rollback or concurrent changes. It adds no permission enforcement to the simulated review queue, real connectors or arbitrary Work tools.
