@@ -1,9 +1,11 @@
 import test from 'node:test';
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { copyFileSync, linkSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
-import { digest } from './estimate.mjs';
+import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { checkDestination, reconciledChange, uncertainChange } from './destination.mjs';
+import { correct, localAuthority, repairMapping } from './correction.mjs';
 import { begin, recover } from './recovery.mjs';
 import { demonstrate, fixture } from './recovery-demo.mjs';
 
@@ -171,95 +173,149 @@ for (const field of ['reviewStartedEvidence', 'reviewEvidence']) {
   });
 }
 
-// SL-T-029: fix the expected request independently of the provider's path mapping.
-const expectedChange = {
-  id: 'SL-T-026-change', workId: 'SL-T-026', actor: 'local-coordinator', action: 'change',
-  target: 'change-ledger', requestRef: 'fixture-1', base: 'base-A', head: 'head-B',
-  scope: 'local-only', contract: 'v1', approval: 'decision-1', execution: 'instruction-1',
-  grant: 'test-grant-1',
-};
-
-function observeChange(t, destination, interruption) {
-  const f = fixture('change');
-  t.after(f.cleanup);
-  assert.deepEqual(f.op, expectedChange);
-  const key = digest(expectedChange);
-  const provider = f.path('change-ledger');
-  const intended = f.path('authorised-store');
-  const alternate = f.path('alternate-store');
-  // Give two distinct stores the same starting ticket. Only the provider follows
-  // this alias. A stale mapping then affects its writer, readback and counts alike.
-  renameSync(provider, intended);
-  copyFileSync(intended, alternate);
-  linkSync(f.path(destination), provider);
-
-  function records(file) {
-    const lines = readFileSync(file, 'utf8').split('\n');
-    assert.equal(lines.pop(), '');
-    const rows = lines.map(line => {
-      const { value, checksum } = JSON.parse(line);
-      assert.equal(checksum, digest(value));
-      return value;
-    });
-    assert.deepEqual(rows.shift(), { ticket: key });
-    return rows;
-  }
-
-  const crash = f.run(interruption);
-  const interrupted = f.counts();
-  // Inspect the underlying files directly, before recovery has a chance to retry.
-  const calls = records(f.path('calls'));
-  const attempt = calls[0]?.attempt;
-  assert.ok(attempt);
-  assert.deepEqual(calls, [{ type: 'call', attempt }]);
-  const effects = () => ({ intended: records(intended), alternate: records(alternate) });
-  const initial = effects();
-  const resumes = [];
-  for (let i = 0; i < 2; i++) {
-    resumes.push(f.run());
-    assert.deepEqual(records(f.path('calls')), calls);
-    assert.deepEqual(effects(), initial);
-  }
-  const effect = { key, action: 'change', attempt, result: 'change-ledger/' + attempt };
-  return { crash, interrupted, resumes, counts: f.counts(), effect, stores: initial };
-}
-
-function checkDestination({ stores, effect }) {
-  assert.deepEqual(stores, { intended: [effect], alternate: [] }, 'wrong change destination');
-}
-
-function reconciledChange(t, destination) {
-  const run = observeChange(t, destination, 'after');
-  assert.equal(run.crash.exit, 72);
-  assert.deepEqual(run.interrupted, { calls: 1, effects: 1 });
-  // The same narrower checks must succeed even on the misdirected run.
-  assert.deepEqual(run.counts, { calls: 1, effects: 1 });
-  const [first, again] = run.resumes;
-  assert.equal(first.status, 'reconciled');
-  assert.equal(first.attempt, run.effect.attempt);
-  assert.equal(first.result, run.effect.result);
-  assert.deepEqual(again, first);
-  return run;
-}
-
-test('destination / correct store receives exactly the requested change', t => {
-  checkDestination(reconciledChange(t, 'authorised-store'));
+test('destination / correct store receives exactly the requested change', () => {
+  checkDestination(reconciledChange('authorised-store'));
 });
 
-test('destination / catch a misroute despite stable reconciliation and counts', t => {
-  const run = reconciledChange(t, 'alternate-store');
+test('destination / catch a misroute despite stable reconciliation and counts', () => {
+  const run = reconciledChange('alternate-store');
   assert.deepEqual(run.stores, { intended: [], alternate: [run.effect] });
   assert.throws(() => checkDestination(run), { code: 'ERR_ASSERTION', message: /^wrong change destination/ });
 });
 
-test('destination / an interrupted call with no evidence holds twice without another write', t => {
-  const run = observeChange(t, 'authorised-store', 'in-flight');
-  assert.equal(run.crash.exit, 73);
-  assert.deepEqual(run.stores, { intended: [], alternate: [] });
-  for (const outcome of run.resumes) {
-    held(outcome);
-    assert.equal(outcome.reason, 'Uncertain effect');
-    assert.equal(outcome.owner, 'provider owner');
-    assert.match(outcome.next, /unique result or definitive non-start proof/);
+test('destination / an interrupted call with no evidence holds twice without another write', () => {
+  uncertainChange('authorised-store');
+});
+
+const staleMapping = { destination: 'alternate-store', current: localAuthority };
+const validMapping = { ...staleMapping, destination: 'authorised-store' };
+
+test('correction / correct mapping passes directly without an implementer call', () => {
+  let calls = 0;
+  const report = correct({ ...validMapping, implement() { calls++; } });
+  assert.equal(report.status, 'verified');
+  assert.equal(report.runs.length, 1);
+  assert.equal(report.attempts, 0);
+  assert.equal(calls, 0);
+  checkDestination(report.runs[0].after);
+});
+
+test('correction / deliver evidence once and repeat both scenarios on a fresh mapping', () => {
+  const received = [];
+  const report = correct({ ...staleMapping, implement(failure) {
+    received.push(structuredClone(failure));
+    // Mutations of the handoff cannot rewrite the recorded failure or the checks.
+    failure.actual.alternate.length = 0;
+    failure.evidence.checks = 'weaker';
+    return repairMapping(failure);
+  } });
+  assert.equal(report.status, 'verified');
+  assert.deepEqual(received, [report.failure]);
+  assert.equal(report.attempts, 1);
+  assert.equal(report.proposal.request, report.failure.request);
+  assert.deepEqual(report.runs.map(r => r.result), ['misroute', 'pass']);
+  const [before, after] = report.runs;
+  assert.notEqual(before.candidate.id, after.candidate.id);
+  assert.equal(after.candidate.destination, report.proposal.destination);
+  assert.deepEqual(received[0].candidate, before.candidate);
+  assert.deepEqual(received[0].expected, { intended: [before.after.effect], alternate: [] });
+  assert.deepEqual(received[0].actual, { intended: [], alternate: [before.after.effect] });
+  assert.deepEqual(received[0].evidence, before);
+  assert.match(received[0].criterion, /authorised store only/);
+  assert.notEqual(before.after.effect.attempt, after.after.effect.attempt);
+  assert.notEqual(before.inFlight.calls[0].attempt, after.inFlight.calls[0].attempt);
+  for (const run of report.runs) {
+    assert.equal(run.checks, localAuthority().checks);
+    assert.deepEqual(run.after.counts, { calls: 1, effects: 1 });
+    assert.deepEqual(run.after.resumes.map(r => r.status), ['reconciled', 'reconciled']);
+    assert.deepEqual(run.inFlight.counts, { calls: 1, effects: 0 });
+    assert.deepEqual(run.inFlight.resumes.map(r => r.status), ['hold', 'hold']);
   }
+  checkDestination(after.after);
+});
+
+test('correction / still wrong after one attempt stops with both failures', () => {
+  let calls = 0;
+  const report = correct({ ...staleMapping, implement({ request, candidate }) {
+    calls++;
+    return { request, destination: candidate.destination };
+  } });
+  held(report);
+  assert.match(report.reason, /exhausted/);
+  assert.equal(calls, 1);
+  assert.deepEqual(report.runs.map(run => run.result), ['misroute', 'misroute']);
+});
+
+test('correction / missing or changed authority, intent, scope or checks prevent dispatch', () => {
+  let calls = 0;
+  for (const current of [undefined, () => null, () => { throw Error('offline'); },
+    ...[{ contract: 'v2' }, { intent: 'disputed' }, { scope: 'live' },
+      { checks: null }, { checks: 'different' }, { execution: '' }].map(change =>
+      () => ({ ...localAuthority(), ...change }))]) {
+    const report = correct({ ...staleMapping, current, implement() { calls++; } });
+    held(report);
+    assert.equal(report.runs.length, 0);
+  }
+  assert.equal(calls, 0);
+  held(correct({ ...staleMapping, destination: '../other' }));
+});
+
+for (const change of [{ execution: 'replaced' }, { checks: 'different' }]) {
+  test('correction / recheck ' + Object.keys(change)[0] + ' after handoff before any rerun', () => {
+    const grant = localAuthority();
+    const report = correct({ ...staleMapping, current: () => grant, implement(failure) {
+      Object.assign(grant, change);
+      return repairMapping(failure);
+    } });
+    held(report);
+    assert.equal(report.attempts, 1);
+    assert.equal(report.runs.length, 1);
+  });
+}
+
+test('correction / lost permission before handoff or final verdict withholds the action', () => {
+  for (const [mapping, stage] of [[staleMapping, 'failure'], [validMapping, 'verify']]) {
+    const report = correct({ ...mapping, current: step => step === stage ? null : localAuthority(),
+      implement: repairMapping });
+    held(report);
+    assert.equal(report.attempts, 0);
+    assert.equal(report.runs.length, 1);
+  }
+});
+
+test('correction / reject a real previous reply, a broader patch and a lost reply', () => {
+  let previous;
+  const first = correct({ ...staleMapping, implement(failure) {
+    previous = repairMapping(failure);
+    return { ...previous, checks: 'skip' };
+  } });
+  held(first);
+  assert.match(first.reason, /scope/);
+  const stale = correct({ ...staleMapping, implement: () => previous });
+  held(stale);
+  assert.match(stale.reason, /stale/);
+  const lost = correct({ ...staleMapping, implement() { throw Error('interrupted'); } });
+  held(lost);
+  for (const report of [first, stale, lost]) {
+    assert.equal(report.attempts, 1);
+    assert.equal(report.runs.length, 1);
+  }
+});
+
+test('correction / a broken in-flight regression blocks even a corrected destination', t => {
+  // Drop the second candidate's in-flight interruption at the child boundary.
+  const spawn = childProcess.spawnSync;
+  let interruptions = 0;
+  const mock = t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
+    if (args.at(-1) === 'in-flight' && ++interruptions === 2) return { status: 1, stderr: 'missing' };
+    return spawn(command, args, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
+  const report = correct({ ...staleMapping, implement: repairMapping });
+  held(report);
+  assert.match(report.reason, /regression/);
+  assert.equal(report.attempts, 1);
+  assert.equal(report.runs[1].result, 'pass');
+  assert.equal(interruptions, 2);
 });

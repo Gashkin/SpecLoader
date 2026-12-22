@@ -162,3 +162,47 @@ The demo interrupts a change just before dispatch. The fixture owner revokes app
 On a hold, the authority owner checks the affected grant, approval, execution and live revision. For renewal, advance that operation's revision and issue the matching grant. For an audit failure the host owner must restore the private sink and its history. For uncertain delivery the provider owner must establish the result or definitive non-start. Resume through recovery with the original journal and current plan. A held write does not revoke a separate inspection grant.
 
 This is a synchronous, single-coordinator example with synthetic authority. The fixture's test harness has privileged access to set up faults and count effects. It cannot protect against direct filesystem access, hostile host code, rollback or concurrent changes. It adds no permission enforcement to the simulated review queue, real connectors or arbitrary Work tools.
+
+## Return a misroute for one correction
+
+Run the [T34](https://app.notion.com/p/43ed3419fef081749295ea5116dc062b)
+example from the repository root with Node 22 or later on a filesystem with hard links.
+
+```sh
+node tools/task-usage/correction.mjs
+node --test --test-name-pattern="destination /|correction /" tools/task-usage/recovery.test.mjs
+```
+
+The example prints one JSON report. Start with `status`, then compare the two
+entries in `runs`. Each revision gets new disposable stores and a new journal.
+
+| Observation | First mapping | Proposed mapping |
+| --- | --- | --- |
+| Provider after two restarts | Reconciled twice | Reconciled twice |
+| Direct observation in `after.stores` | Alternate store only | Authorised store only |
+| Separate interruption in `inFlight` | Two holds, one call, no effect | Two holds, one call, no effect |
+| Destination result | `misroute` | `pass` |
+
+Both runs use T29's observer. The coordinator records the criterion, mapping,
+expected and actual records, calls and restart evidence in `failure`. It sends
+a copy to a synchronous implementer. To try a different trusted implementation,
+call `correct({ destination, current, implement })` from [correction.mjs](correction.mjs).
+The implementer returns only `{ request, destination }`. Echo the failure's
+request ID and choose `authorised-store` or `alternate-store`. The ID binds the
+reply to this execution and observation. Candidate IDs identify mapping content,
+so an ineffective proposal can repeat an ID and still consume the single attempt.
+
+The host supplies current synthetic authority at each boundary. The example uses
+`localAuthority`. The coordinator checks the contract, intent, scope, execution
+and fingerprint of the two scenario modules before each scenario, handoff and
+verdict. A missing grant, changed checks, stale response, failed regression or
+second misroute yields a hold with an owner and resume condition. Only the overall
+`verified` status means both scenarios passed on the final candidate. A hold exits
+the command with a nonzero status. Retain the report to preserve the evidence.
+
+This exercises a deterministic mapping change under one trusted coordinator.
+The host, loaded code and callback share a process. It assumes a trusted checkout
+at startup and cooperative callbacks. It provides no sandbox or durable budget
+across invocations. The recovery fixture still checks its own grants. No live
+agent or provider is connected. Repeating the operation on clean data cannot undo
+a previous write or authorise a retry against a real store.
