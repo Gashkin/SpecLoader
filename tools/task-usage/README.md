@@ -113,3 +113,34 @@ The host supplies three fixed functions. Its `current()` must resolve the exact 
 `inspect(probe)` must independently establish one result for the operation or exclude all outstanding and delayed starts through the given attempts. Echo the fresh probe, status and evidence reference, plus result and attempt identifiers for a start. Return null if uncertain. `dispatch(op, attempt)` performs one synchronous local effect with no internal retries. The coordinator always checks provider evidence before reporting success.
 
 This exercise does not connect to live services, enforce permissions across hosts, cover concurrent writers or promise exactly-once delivery. A live adapter would need trustworthy provider identities, atomic preconditions and evidence that rules out late delivery.
+
+### Did the recovered change reach the right destination?
+
+A provider can report one call, one effect and the same result twice while reading
+back its own misdirected write. The [T29 scenarios](https://app.notion.com/p/43bd3419fef0810c80b5dda679a253c6)
+check [T26’s approved recovery outcome](https://app.notion.com/p/43bd3419fef081ab88b1e1bef73588b6)
+against two physical stores. Run the existing recovery suite or just these cases
+on a temporary filesystem that supports hard links.
+
+```sh
+node --test --test-name-pattern="destination /" tools/task-usage/recovery.test.mjs
+```
+
+| Interruption | Provider report after two restarts | Independent observation |
+| --- | --- | --- |
+| After append, correct mapping | Reconciled twice, same result | One call, one matching change in the authorised store only |
+| After append, deliberately stale mapping | Same successful checks | One call, authorised store empty, matching change in the alternate store only. The destination assertion must reject it |
+| During call, no outcome | Two holds for provider evidence | One call, neither store changed |
+
+The test fixes the expected request separately. It prepares two disposable files
+with identical starting tickets and maps the provider’s logical name to one with
+a hard link. The observer reads both original files and the call history directly
+after interruption and after each resume. Only the test sets up this mapping.
+The fault case passes only when the misplaced change is observed and the same
+destination check that accepted the control rejects it.
+
+The fixture and observer share the record format, digest and local call log.
+This checks routing under a single trusted writer. It cannot detect a provider
+that fabricates the log, prove live storage behaviour or prevent a misroute at
+runtime. For another adapter, establish the intended resource from the approved
+request and verify the effect through a source independent of the adapter’s lookup.
