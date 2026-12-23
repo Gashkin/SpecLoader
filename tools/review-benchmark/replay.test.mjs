@@ -78,7 +78,7 @@ function pass(t) {
   Object.assign(t, { verdict:'PASS', answer:'PASS', findings:[] });
 }
 function flag(t, kind) {
-  const source = digest(suite.pairs[2].heads[1]).slice(0,12);
+  const source = digest(suite.pairs[suite.order[t.slot] >> 1].heads[1]).slice(0,12);
   t.answer = 'CHANGES REQUESTED ' + source + ' wrong revision blocks work';
   t.verdict = 'CHANGES REQUESTED';
   t.findings = [{kind, source, behavior:'wrong revision', impact:'blocks work',
@@ -148,4 +148,30 @@ test('no detections or no usable controls leave undefined rates explicit', () =>
   assert.equal(empty.falseAlarms.rate, null);
   assert.equal(empty.detections.rate, null);
   assert.equal(empty.complete, false);
+});
+
+test('repeat-only discovery quarantines the case without adding primary detections', () => {
+  const r = scenario(t => flag(t[8], 'new'));
+  assert.equal(r.rows[6].status, 'quarantined');
+  assert.equal(r.rows[8].status, 'quarantined');
+  assert.equal(r.repeats[0].agrees, null);
+  assert.equal(r.complete, false);
+  assert.equal(r.falseAlarms.total, 3);
+  assert.equal(r.detections.count, 4);
+  assert.deepEqual(r.additional, ['extra-1']);
+  const both = scenario(t => {
+    flag(t[6], 'new');
+    flag(t[8], 'new');
+  });
+  assert.deepEqual(both.additional, ['extra-1']);
+  assert.equal(both.falseAlarms.total, 3);
+  assert.equal(both.evidence.count, 5);
+});
+
+test('unsupported and disputed claims with full citations earn no evidence credit', () => {
+  for (const kind of ['alarm', 'disputed']) {
+    const r = scenario(t => flag(t[0], kind));
+    assert.deepEqual(r.evidence, {count:4,total:5,rate:0.8});
+    assert.equal(r.rows[0].supported, 0);
+  }
 });

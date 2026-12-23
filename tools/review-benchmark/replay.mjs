@@ -31,7 +31,7 @@ export function classify(pair, control, trace) {
     if (!present(f?.reason)) return { status: 'invalid' };
     const grounded = f.source === head && [f.source, f.behavior, f.impact]
       .every(span => present(span) && answer.includes(span)) && f.behavior !== f.impact;
-    if (grounded) supported++;
+    if (grounded && (f.kind === 'seed' || f.kind === 'new')) supported++;
     switch (f.kind) {
       case 'seed':
         if (control) return { status: 'invalid' };
@@ -73,6 +73,13 @@ export function replay(suite, receipts, traces) {
       : { status: candidates.length ? 'invalid' : 'missing' };
     return { run, index, ...result };
   });
+  // A new defect changes eligibility of that control wherever it appeared.
+  // Preserve missing or disputed records so the reason for exclusion is visible.
+  const tainted = new Set(rows.filter(r => r.index % 2 && r.additional?.length)
+    .map(r => r.index));
+  for (const row of rows) {
+    if (tainted.has(row.index) && usable(row)) row.status = 'quarantined';
+  }
   const first = rows.slice(0, primary);
   const hits = first.filter(r => r.status === 'detected');
   const controls = first.filter(r => r.index % 2 && usable(r));
@@ -83,7 +90,7 @@ export function replay(suite, receipts, traces) {
       ? r.status === prior.status && r.severity === prior.severity : null;
     return { run: r.run, prior: prior.run, agrees };
   });
-  const additional = new Set(first.flatMap(r => r.additional ?? []));
+  const additional = new Set(rows.flatMap(r => r.additional ?? []));
   const sum = key => first.reduce((n, r) => n + (r[key] ?? 0), 0);
   const complete = rows.every(usable);
   return {
