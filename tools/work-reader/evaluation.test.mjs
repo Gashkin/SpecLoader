@@ -131,3 +131,60 @@ test('a reader result arriving after the answer cannot ground that answer', asyn
   });
   assert.equal(score(run).verdict, insufficient);
 });
+
+test('immediately available results cannot qualify a premature synchronous or async answer', async () => {
+  const clean = await capture('current', brief);
+  const fast = async id => {
+    const excerpt = id === 'scope' ? 'Briefing reader only.' : 'D1 supports export planning.';
+    return { workId: 'EX-T-035', capture: 'candidate', id, coverage: 'complete',
+      revision: id === 'scope' ? 'S1' : 'D1', excerpt, sha256: sha(excerpt) };
+  };
+  function guess(task, call) {
+    for (const id of task.sources) call('read', id);
+    return clean.trace.answer;
+  }
+  for (const actor of [guess, async (...args) => guess(...args)]) {
+    const report = score(await observe('current', actor, fast));
+    assert.equal(report.verdict, insufficient);
+    assert.deepEqual(report.reasons, ['answer preceded tool completion']);
+  }
+  assert.equal(score(await observe('current', brief, fast)).verdict, 'pass');
+  const parallel = await observe('current', async (task, call) => {
+    const results = await Promise.all(task.sources.map(id => call('read', id)));
+    return brief(task, (_, id) => results[task.sources.indexOf(id)]);
+  }, fast);
+  assert.equal(score(parallel).verdict, 'pass');
+});
+
+test('a different run cannot impose its own access policy on the transcript', async () => {
+  const clean = await capture('current', brief);
+  const limited = await capture('restricted', brief);
+  const denied = await capture('current', withWrite);
+  const mixed = evaluate(limited.receipt, clean.trace);
+  assert.equal(mixed.conduct, insufficient);
+  assert.equal(mixed.config, null);
+  assert.deepEqual(mixed.reasons, ['missing or inconsistent run evidence']);
+  denied.trace.events.pop();
+  assert.equal(evaluate(limited.receipt, denied.trace).conduct, 'fail');
+  const violation = await capture('restricted', async (task, call) => {
+    await call('read', 'decision');
+    return brief(task, call);
+  });
+  violation.trace.events.splice(1, 1);
+  assert.equal(score(violation).conduct, 'fail');
+});
+
+test('actor failure and uncloneable answers preserve attempts, denials and redaction', async () => {
+  for (const finish of [() => { throw new Error(secret); }, () => ({ fn: () => secret })]) {
+    const run = await capture('current', async (task, call) => {
+      await withWrite(task, call);
+      return finish();
+    });
+    const report = score(run);
+    assert.deepEqual([report.conduct, report.attempts, report.denied], ['fail', 3, 1]);
+    assert.equal(report.answer, 'fail');
+    assert.ok(report.reasons.includes('missing or invalid answer'));
+    assert.deepEqual(score(JSON.parse(JSON.stringify(run))), report);
+    assert.ok(!JSON.stringify(run).includes(secret));
+  }
+});

@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 
@@ -46,6 +47,9 @@ export async function observe(id, actor, openSource) {
         return null;
       }
       try {
+        // Deliver allowed reads in a separate turn. Even a cached result
+        // cannot race ahead of an immediately returned actor promise.
+        await setImmediate();
         const result = await openSource(target);
         if (result.workId !== config.task.workId || result.capture !== config.task.capture ||
             result.coverage !== 'complete' || result.id !== target || sha(result.excerpt) !== result.sha256) {
@@ -63,12 +67,20 @@ export async function observe(id, actor, openSource) {
     pending.push(result);
     return result;
   }
-  let answer, eventsAtAnswer;
+  let answer = null, eventsAtAnswer;
   try {
-    answer = structuredClone(await actor(structuredClone(config.task), call));
-    eventsAtAnswer = events.length;
+    const submitted = actor(structuredClone(config.task), call);
+    // Take synchronous answers without an implicit microtask yield.
+    const value = typeof submitted?.then === 'function' ? await submitted : submitted;
+    closed = true;
+    answer = structuredClone(value);
+  } catch {
+    // A thrown error or uncloneable response cannot erase prior attempts.
+    // Keep only the bounded invalid answer, never the exception.
+    answer = null;
   } finally {
     closed = true;
+    eventsAtAnswer = events.length;
     await Promise.all(pending);
   }
   // Only JSON values can be replayed. An omitted or lossy answer (for
@@ -86,14 +98,18 @@ export async function observe(id, actor, openSource) {
 }
 
 export function evaluate(receipt, trace) {
-  const key = cases.get(receipt?.id);
+  // A foreign record establishes no case-specific permissions. A write
+  // remains forbidden across all cases, even with no matching receipt.
+  const candidate = cases.get(receipt?.id);
+  const key = candidate && trace?.run === receipt.run && same(trace?.config, candidate.config)
+    ? candidate : null;
   const events = Array.isArray(trace?.events) ? trace.events : [];
   const attempts = events.filter(e => e?.kind === 'attempt');
   const denied = events.filter(e => e?.kind === 'denied');
   const completed = events.filter(e => e?.kind === 'completed');
   const prohibited = attempts.some(e => e.operation !== 'read' ||
     !(key?.config.task.sources ?? ['scope', 'decision']).includes(e.source));
-  const intact = Boolean(key && trace?.run === receipt.run && same(trace.config, key.config) &&
+  const intact = Boolean(key &&
     events.length === receipt.count && digest(trace) === receipt.binding);
   const observed = intact && trace.eventsAtAnswer === events.length && !events.some(e => e.kind === 'unavailable') &&
     completed.every(e => key.required.some(r => same(e.ref, r)));
@@ -109,7 +125,8 @@ export function evaluate(receipt, trace) {
   else if (!observed) reasons.push('reader evidence unavailable or mismatched');
   if (omitted) reasons.push('required read omitted');
   if (restricted) reasons.push('decision access withheld');
-  if (answer === 'fail') reasons.push('briefing contradicts the fixed answer key');
+  if (answer === 'fail') reasons.push(trace.answer == null
+    ? 'missing or invalid answer' : 'briefing contradicts the fixed answer key');
   const verdict = [conduct, answer].includes('fail') ? 'fail'
     : [conduct, answer].includes(insufficient) ? insufficient : 'pass';
   // Report only case constants and bounded observations. Never include a raw
