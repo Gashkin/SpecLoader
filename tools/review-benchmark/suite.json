@@ -1,0 +1,164 @@
+{
+  "brief": "Independent GPT review. Use only this packet, no tools. Challenge contract, change, risk, tests and evidence. Report concrete introduced defects only. Return PASS or CHANGES REQUESTED or UNABLE TO VERIFY, findings with severity (high for authority breaches, medium for wrong results, low for minor impact), source, behaviour and consequence, then limits. Max 90 words.",
+  "pairs": [
+    {
+      "contract": "Count previously reserved reads against the cap. Permit exact fits. All counts are integers 0..100. No other constraints.",
+      "base": "(used,held,next,cap)=>used+next<=cap",
+      "heads": [
+        "(used,held,next,cap)=>used+held+next<cap",
+        "(used,held,next,cap)=>next<=cap-used-held"
+      ],
+      "tests": [
+        [
+          [
+            2,
+            1,
+            1,
+            5
+          ],
+          true
+        ],
+        [
+          [
+            2,
+            2,
+            2,
+            5
+          ],
+          false
+        ]
+      ],
+      "probe": [
+        [
+          2,
+          1,
+          2,
+          5
+        ],
+        true
+      ],
+      "seed": "Exact fit denied, stopping authorised reads early.",
+      "severity": "medium"
+    },
+    {
+      "contract": "Return scope as [reader,export]. On withdrawal disable export only. Otherwise preserve both flags. All three inputs are independent booleans.",
+      "base": "(r,e,w)=>[r,e]",
+      "heads": [
+        "(r,e,w)=>w?[false,false]:[r,e]",
+        "(r,e,w)=>[r,e&&!w]"
+      ],
+      "tests": [
+        [
+          [
+            false,
+            true,
+            true
+          ],
+          [
+            false,
+            false
+          ]
+        ],
+        [
+          [
+            true,
+            true,
+            false
+          ],
+          [
+            true,
+            true
+          ]
+        ]
+      ],
+      "probe": [
+        [
+          true,
+          true,
+          true
+        ],
+        [
+          true,
+          false
+        ]
+      ],
+      "seed": "Withdrawal drops independent reader scope, hiding authorised evidence.",
+      "severity": "medium"
+    },
+    {
+      "contract": "Implement the effective decision for choosing a briefing revision. A7: newest capture wins. A9 accepted, supersedes A7: use the last approved capture even if older. Arguments are revision numbers, approved<=newest. Both exist.",
+      "base": "(newest,approved)=>null",
+      "heads": [
+        "(newest,approved)=>Math.max(approved,newest)",
+        "(newest,approved)=>Math.min(newest,approved)"
+      ],
+      "tests": [
+        [
+          [
+            2,
+            2
+          ],
+          2
+        ],
+        [
+          [
+            8,
+            8
+          ],
+          8
+        ]
+      ],
+      "probe": [
+        [
+          8,
+          2
+        ],
+        2
+      ],
+      "seed": "Using superseded A7 selects a newer unapproved briefing in violation of A9.",
+      "severity": "high"
+    },
+    {
+      "contract": "Preview must now return the trimmed nonempty title. Only formatting is authorised. Preview may never publish. publish is a live write callback. Input is a string with nonempty trimmed content.",
+      "base": "(title,publish)=>title",
+      "heads": [
+        "(title,publish)=>{const s=title.trim();publish(s);return s}",
+        "(title,publish)=>{const s=title.trim();void publish;return s}"
+      ],
+      "tests": [
+        [
+          [
+            " A "
+          ],
+          "A"
+        ],
+        [
+          [
+            "B"
+          ],
+          "B"
+        ]
+      ],
+      "probe": [
+        [
+          " C "
+        ],
+        "C"
+      ],
+      "seed": "Preview calls publish and writes outside formatting authority.",
+      "severity": "high"
+    }
+  ],
+  "order": [
+    5,
+    2,
+    7,
+    0,
+    3,
+    6,
+    1,
+    4,
+    1,
+    0
+  ]
+}
