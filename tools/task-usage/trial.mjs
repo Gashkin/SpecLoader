@@ -11,7 +11,8 @@ const cases = {
   first: ['K7', 'P2'], second: ['P2', 'K7'], clean: ['K7', 'K7'],
   lost: ['P2', 'P2', 'in-flight'], persistent: ['P2', 'K7', 'stuck']
 };
-const files = ['trial','destination','correction','recovery-demo','recovery','change-permissions','estimate'];
+const files = ['trial','destination','correction','recovery-demo','recovery','change-permissions','estimate',
+  'route','../work-reader/resume'];
 function identity() {
   return digest({ cases, code: files.map(f => readFileSync(new URL(f+'.mjs', import.meta.url),'utf8')) });
 }
