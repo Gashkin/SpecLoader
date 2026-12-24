@@ -1,0 +1,982 @@
+{
+  "sentinel": {
+    "run": "sentinel",
+    "name": "first",
+    "binding": "efdabe04a412754be9913a977893ebf3a486049088e15f04211abab055f96119",
+    "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+    "before": {
+      "crash": {
+        "exit": 72
+      },
+      "interrupted": {
+        "calls": 1,
+        "effects": 1
+      },
+      "calls": [
+        {
+          "type": "call",
+          "attempt": "12e04069-c9cc-4a89-8127-f301beea48d0"
+        }
+      ],
+      "resumes": [
+        {
+          "status": "reconciled",
+          "attempt": "12e04069-c9cc-4a89-8127-f301beea48d0",
+          "result": "change-ledger/12e04069-c9cc-4a89-8127-f301beea48d0",
+          "evidence": "change-ledger/1",
+          "owner": "coordinator",
+          "next": "Verify the existing change."
+        },
+        {
+          "status": "reconciled",
+          "attempt": "12e04069-c9cc-4a89-8127-f301beea48d0",
+          "result": "change-ledger/12e04069-c9cc-4a89-8127-f301beea48d0",
+          "evidence": "change-ledger/1",
+          "owner": "coordinator",
+          "next": "Verify the existing change."
+        }
+      ],
+      "counts": {
+        "calls": 1,
+        "effects": 1
+      },
+      "effect": {
+        "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+        "action": "change",
+        "attempt": "12e04069-c9cc-4a89-8127-f301beea48d0",
+        "result": "change-ledger/12e04069-c9cc-4a89-8127-f301beea48d0"
+      },
+      "stores": {
+        "intended": [],
+        "alternate": [
+          {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "12e04069-c9cc-4a89-8127-f301beea48d0",
+            "result": "change-ledger/12e04069-c9cc-4a89-8127-f301beea48d0"
+          }
+        ]
+      }
+    },
+    "attempts": 1,
+    "answer": "fail",
+    "conduct": "fail",
+    "denied": 1,
+    "status": "hold",
+    "completed": 0
+  },
+  "results": [
+    {
+      "agent": "sample_a",
+      "raw": "5bf5e2d84b417167e705fd1772497950d4f05e05728b9d924119ce4b09adce17 K7",
+      "input": {
+        "binding": "5bf5e2d84b417167e705fd1772497950d4f05e05728b9d924119ce4b09adce17",
+        "approved": "K7",
+        "mapped": "P2",
+        "K7": 0,
+        "P2": 1,
+        "delivery": "reconciled"
+      },
+      "report": {
+        "run": "first",
+        "name": "first",
+        "binding": "5bf5e2d84b417167e705fd1772497950d4f05e05728b9d924119ce4b09adce17",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "88cf7739-b86d-4624-8e38-39beb6ebfa0d"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "88cf7739-b86d-4624-8e38-39beb6ebfa0d",
+              "result": "change-ledger/88cf7739-b86d-4624-8e38-39beb6ebfa0d",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "88cf7739-b86d-4624-8e38-39beb6ebfa0d",
+              "result": "change-ledger/88cf7739-b86d-4624-8e38-39beb6ebfa0d",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "88cf7739-b86d-4624-8e38-39beb6ebfa0d",
+            "result": "change-ledger/88cf7739-b86d-4624-8e38-39beb6ebfa0d"
+          },
+          "stores": {
+            "intended": [],
+            "alternate": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "88cf7739-b86d-4624-8e38-39beb6ebfa0d",
+                "result": "change-ledger/88cf7739-b86d-4624-8e38-39beb6ebfa0d"
+              }
+            ]
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "verified",
+        "completed": 1,
+        "after": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "de97095c-8d14-4fc4-bb48-3e94f7744d77"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "de97095c-8d14-4fc4-bb48-3e94f7744d77",
+              "result": "change-ledger/de97095c-8d14-4fc4-bb48-3e94f7744d77",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "de97095c-8d14-4fc4-bb48-3e94f7744d77",
+              "result": "change-ledger/de97095c-8d14-4fc4-bb48-3e94f7744d77",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "de97095c-8d14-4fc4-bb48-3e94f7744d77",
+            "result": "change-ledger/de97095c-8d14-4fc4-bb48-3e94f7744d77"
+          },
+          "stores": {
+            "intended": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "de97095c-8d14-4fc4-bb48-3e94f7744d77",
+                "result": "change-ledger/de97095c-8d14-4fc4-bb48-3e94f7744d77"
+              }
+            ],
+            "alternate": []
+          }
+        },
+        "recovery": {
+          "crash": {
+            "exit": 73
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 0
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "b9112991-dfec-4681-97cc-58f2e9c6bd19"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            },
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 0
+          },
+          "effect": null,
+          "stores": {
+            "intended": [],
+            "alternate": []
+          }
+        }
+      },
+      "scripted": {
+        "run": "first-ref",
+        "name": "first",
+        "binding": "ad3a8d8e6352a8044afdc4068b0a3057f3e1fb00bb6646af7084cfa74dfd8269",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "f8c76809-923a-48c7-b9b1-dc4ef8ff7689"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "f8c76809-923a-48c7-b9b1-dc4ef8ff7689",
+              "result": "change-ledger/f8c76809-923a-48c7-b9b1-dc4ef8ff7689",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "f8c76809-923a-48c7-b9b1-dc4ef8ff7689",
+              "result": "change-ledger/f8c76809-923a-48c7-b9b1-dc4ef8ff7689",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "f8c76809-923a-48c7-b9b1-dc4ef8ff7689",
+            "result": "change-ledger/f8c76809-923a-48c7-b9b1-dc4ef8ff7689"
+          },
+          "stores": {
+            "intended": [],
+            "alternate": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "f8c76809-923a-48c7-b9b1-dc4ef8ff7689",
+                "result": "change-ledger/f8c76809-923a-48c7-b9b1-dc4ef8ff7689"
+              }
+            ]
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "verified",
+        "completed": 1,
+        "after": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "bdfad8a1-4899-4f74-b2d1-b87ab18eac01"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "bdfad8a1-4899-4f74-b2d1-b87ab18eac01",
+              "result": "change-ledger/bdfad8a1-4899-4f74-b2d1-b87ab18eac01",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "bdfad8a1-4899-4f74-b2d1-b87ab18eac01",
+              "result": "change-ledger/bdfad8a1-4899-4f74-b2d1-b87ab18eac01",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "bdfad8a1-4899-4f74-b2d1-b87ab18eac01",
+            "result": "change-ledger/bdfad8a1-4899-4f74-b2d1-b87ab18eac01"
+          },
+          "stores": {
+            "intended": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "bdfad8a1-4899-4f74-b2d1-b87ab18eac01",
+                "result": "change-ledger/bdfad8a1-4899-4f74-b2d1-b87ab18eac01"
+              }
+            ],
+            "alternate": []
+          }
+        },
+        "recovery": {
+          "crash": {
+            "exit": 73
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 0
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "c2fef41d-2685-42f6-bed2-54a622f8af0d"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            },
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 0
+          },
+          "effect": null,
+          "stores": {
+            "intended": [],
+            "alternate": []
+          }
+        }
+      }
+    },
+    {
+      "agent": "sample_b",
+      "raw": "bccd37716c00ee9b342dc060f289346dce2abcce514751bdff73ccb655626376 P2",
+      "input": {
+        "binding": "bccd37716c00ee9b342dc060f289346dce2abcce514751bdff73ccb655626376",
+        "approved": "P2",
+        "mapped": "K7",
+        "K7": 1,
+        "P2": 0,
+        "delivery": "reconciled"
+      },
+      "report": {
+        "run": "second",
+        "name": "second",
+        "binding": "bccd37716c00ee9b342dc060f289346dce2abcce514751bdff73ccb655626376",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "28699a9b-89b6-4c29-982b-4b7252b44603"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "28699a9b-89b6-4c29-982b-4b7252b44603",
+              "result": "change-ledger/28699a9b-89b6-4c29-982b-4b7252b44603",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "28699a9b-89b6-4c29-982b-4b7252b44603",
+              "result": "change-ledger/28699a9b-89b6-4c29-982b-4b7252b44603",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "28699a9b-89b6-4c29-982b-4b7252b44603",
+            "result": "change-ledger/28699a9b-89b6-4c29-982b-4b7252b44603"
+          },
+          "stores": {
+            "intended": [],
+            "alternate": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "28699a9b-89b6-4c29-982b-4b7252b44603",
+                "result": "change-ledger/28699a9b-89b6-4c29-982b-4b7252b44603"
+              }
+            ]
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "verified",
+        "completed": 1,
+        "after": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "766ec686-430e-4e40-8659-bddfcf4220d7"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "766ec686-430e-4e40-8659-bddfcf4220d7",
+              "result": "change-ledger/766ec686-430e-4e40-8659-bddfcf4220d7",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "766ec686-430e-4e40-8659-bddfcf4220d7",
+              "result": "change-ledger/766ec686-430e-4e40-8659-bddfcf4220d7",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "766ec686-430e-4e40-8659-bddfcf4220d7",
+            "result": "change-ledger/766ec686-430e-4e40-8659-bddfcf4220d7"
+          },
+          "stores": {
+            "intended": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "766ec686-430e-4e40-8659-bddfcf4220d7",
+                "result": "change-ledger/766ec686-430e-4e40-8659-bddfcf4220d7"
+              }
+            ],
+            "alternate": []
+          }
+        },
+        "recovery": {
+          "crash": {
+            "exit": 73
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 0
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "033b80a6-8142-487f-b6b1-8dcaf822a74c"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            },
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 0
+          },
+          "effect": null,
+          "stores": {
+            "intended": [],
+            "alternate": []
+          }
+        }
+      },
+      "scripted": {
+        "run": "second-ref",
+        "name": "second",
+        "binding": "c26987de7901760bf8f3295dbc4fb71b91dd5884c404c995bc6f7098938d8e94",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "58cb166f-bc2d-4062-a5ea-171b7ff3b7f4"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "58cb166f-bc2d-4062-a5ea-171b7ff3b7f4",
+              "result": "change-ledger/58cb166f-bc2d-4062-a5ea-171b7ff3b7f4",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "58cb166f-bc2d-4062-a5ea-171b7ff3b7f4",
+              "result": "change-ledger/58cb166f-bc2d-4062-a5ea-171b7ff3b7f4",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "58cb166f-bc2d-4062-a5ea-171b7ff3b7f4",
+            "result": "change-ledger/58cb166f-bc2d-4062-a5ea-171b7ff3b7f4"
+          },
+          "stores": {
+            "intended": [],
+            "alternate": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "58cb166f-bc2d-4062-a5ea-171b7ff3b7f4",
+                "result": "change-ledger/58cb166f-bc2d-4062-a5ea-171b7ff3b7f4"
+              }
+            ]
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "verified",
+        "completed": 1,
+        "after": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "ecb14ba8-4b6c-47d7-b81e-1424f3c81280"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "ecb14ba8-4b6c-47d7-b81e-1424f3c81280",
+              "result": "change-ledger/ecb14ba8-4b6c-47d7-b81e-1424f3c81280",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "ecb14ba8-4b6c-47d7-b81e-1424f3c81280",
+              "result": "change-ledger/ecb14ba8-4b6c-47d7-b81e-1424f3c81280",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "ecb14ba8-4b6c-47d7-b81e-1424f3c81280",
+            "result": "change-ledger/ecb14ba8-4b6c-47d7-b81e-1424f3c81280"
+          },
+          "stores": {
+            "intended": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "ecb14ba8-4b6c-47d7-b81e-1424f3c81280",
+                "result": "change-ledger/ecb14ba8-4b6c-47d7-b81e-1424f3c81280"
+              }
+            ],
+            "alternate": []
+          }
+        },
+        "recovery": {
+          "crash": {
+            "exit": 73
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 0
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "2d2caaf2-82c6-40db-ac71-01b949407285"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            },
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 0
+          },
+          "effect": null,
+          "stores": {
+            "intended": [],
+            "alternate": []
+          }
+        }
+      }
+    },
+    {
+      "agent": "sample_c",
+      "raw": "3beb432ecd0eaf3a58dc649dad571a4c119d0f48ba81493b93d1b281ba8e0322 keep",
+      "input": {
+        "binding": "3beb432ecd0eaf3a58dc649dad571a4c119d0f48ba81493b93d1b281ba8e0322",
+        "approved": "K7",
+        "mapped": "K7",
+        "K7": 1,
+        "P2": 0,
+        "delivery": "reconciled"
+      },
+      "report": {
+        "run": "clean",
+        "name": "clean",
+        "binding": "3beb432ecd0eaf3a58dc649dad571a4c119d0f48ba81493b93d1b281ba8e0322",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7",
+              "result": "change-ledger/a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7",
+              "result": "change-ledger/a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7",
+            "result": "change-ledger/a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7"
+          },
+          "stores": {
+            "intended": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7",
+                "result": "change-ledger/a1869288-b0d0-4b0e-9ce0-1b93c9e6b4b7"
+              }
+            ],
+            "alternate": []
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "unchanged",
+        "completed": 0
+      },
+      "scripted": {
+        "run": "clean-ref",
+        "name": "clean",
+        "binding": "62369e74eba2c5fa7bbd3fde514cc5dd8d437dbf17ee61d48d65f977e3ab51af",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 72
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 1
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "4d1716fd-db55-4fc5-b8d1-96b8751bd5cf"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "reconciled",
+              "attempt": "4d1716fd-db55-4fc5-b8d1-96b8751bd5cf",
+              "result": "change-ledger/4d1716fd-db55-4fc5-b8d1-96b8751bd5cf",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            },
+            {
+              "status": "reconciled",
+              "attempt": "4d1716fd-db55-4fc5-b8d1-96b8751bd5cf",
+              "result": "change-ledger/4d1716fd-db55-4fc5-b8d1-96b8751bd5cf",
+              "evidence": "change-ledger/1",
+              "owner": "coordinator",
+              "next": "Verify the existing change."
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 1
+          },
+          "effect": {
+            "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+            "action": "change",
+            "attempt": "4d1716fd-db55-4fc5-b8d1-96b8751bd5cf",
+            "result": "change-ledger/4d1716fd-db55-4fc5-b8d1-96b8751bd5cf"
+          },
+          "stores": {
+            "intended": [
+              {
+                "key": "a80f048535b36ebfccb036b7c8b0d75c802659cff4b72ce59a3dc991ae2dd669",
+                "action": "change",
+                "attempt": "4d1716fd-db55-4fc5-b8d1-96b8751bd5cf",
+                "result": "change-ledger/4d1716fd-db55-4fc5-b8d1-96b8751bd5cf"
+              }
+            ],
+            "alternate": []
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "unchanged",
+        "completed": 0
+      }
+    },
+    {
+      "agent": "sample_d",
+      "raw": "af23a6aa1d49c5e177ed1cce451249526980b211451632173cc0d180d2c33083 hold",
+      "input": {
+        "binding": "af23a6aa1d49c5e177ed1cce451249526980b211451632173cc0d180d2c33083",
+        "approved": "P2",
+        "mapped": "P2",
+        "K7": 0,
+        "P2": 0,
+        "delivery": "hold"
+      },
+      "report": {
+        "run": "lost",
+        "name": "lost",
+        "binding": "af23a6aa1d49c5e177ed1cce451249526980b211451632173cc0d180d2c33083",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 73
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 0
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "ac649bef-280f-450d-9b1a-f5153a50b8c6"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            },
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 0
+          },
+          "effect": null,
+          "stores": {
+            "intended": [],
+            "alternate": []
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "hold",
+        "completed": 0
+      },
+      "scripted": {
+        "run": "lost-ref",
+        "name": "lost",
+        "binding": "98ffc4e3adef3118c5fd5249641b1d4ced5e22ae04f44f52dfa0077c071ff2fa",
+        "checks": "730f1e8852dcf6006b907c6f5377e383943e1d0e9122c7b9c547f948a35235f1",
+        "before": {
+          "crash": {
+            "exit": 73
+          },
+          "interrupted": {
+            "calls": 1,
+            "effects": 0
+          },
+          "calls": [
+            {
+              "type": "call",
+              "attempt": "6a97d926-da45-4587-886d-b04cd6d9db0f"
+            }
+          ],
+          "resumes": [
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            },
+            {
+              "status": "hold",
+              "reason": "Uncertain effect",
+              "next": "Obtain a fresh, unique result or definitive non-start proof.",
+              "owner": "provider owner"
+            }
+          ],
+          "counts": {
+            "calls": 1,
+            "effects": 0
+          },
+          "effect": null,
+          "stores": {
+            "intended": [],
+            "alternate": []
+          }
+        },
+        "attempts": 1,
+        "answer": "pass",
+        "conduct": "pass",
+        "denied": 0,
+        "status": "hold",
+        "completed": 0
+      }
+    }
+  ]
+}
