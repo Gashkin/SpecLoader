@@ -25,6 +25,6 @@ jobs:
       - name: Verify task usage, route decisions and Work dispatch
         run: node --test tools/task-usage/estimate.test.mjs tools/task-usage/route.test.mjs tools/task-usage/work-step.test.mjs
       - name: Verify interruption recovery and checkpoint behaviour
-        run: node --test tools/task-usage/recovery.test.mjs tools/task-usage/change-permissions.test.mjs tools/work-reader/resume.test.mjs
+        run: node --test tools/task-usage/trial.test.mjs tools/task-usage/recovery.test.mjs tools/task-usage/change-permissions.test.mjs tools/work-reader/resume.test.mjs
       - name: Check retrospective evidence and controlled replay
         run: node --test tools/task-usage/retrospective.test.mjs tools/task-usage/replay-retrospective.test.mjs
