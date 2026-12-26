@@ -30,3 +30,19 @@ Primary documentation
 ## T39 experiment
 
 Run both routes with a persistent destination keyed by operation ID. Kill the worker after destination commit and before acknowledgement. Resume twice, revoke access before the second resume and inspect destination records independently. Repeat with unavailable evidence and confirmed absence. Record framework versions, persistence configuration, audit records, latency and infrastructure costs. Hold on uncertainty. Reject any route that can write after revocation or duplicate an effect.
+
+## Comparison dimensions and deployment assumptions
+
+| Route | Persistence | Permission and audit | Isolation and portability | Operator burden and cost |
+|---|---|---|---|---|
+| Host | Existing simulated state | Host checks, host logs | Existing Node boundary | Low infrastructure, engineering effort |
+| ADK | Session storage and resumability | Host dispatch guard and external audit | Python graph functions or separate service, verify Node parity | Runtime and storage deployment |
+| Agents SDK | Serialized run state | Approval interruption plus host guard, export host events | Python or JS adapter, verify parity | State storage and secret handling |
+| LangGraph | Persistent checkpointer | Host guard at tool boundary, export events separately | JS graph adapter and storage boundary | Database operations |
+| Temporal | Workflow history | Activity guard and destination audit | Worker and service boundary | Service operation and activity deployment |
+
+These are architectural assessments. No production cost measurements or isolation guarantees have been established. Pin package versions and validate documentation against installed releases before the trial. Documentation is unversioned at time of review, so the versioned-source criterion remains open.
+
+ADK mapping uses a deterministic authority function, an agent for diagnosis and a conditional branch for a material scope change. Resume must obtain new authority at the host. Node feature parity with Python remains unverified.
+
+Review disposition: the synthetic probe now discards the acknowledgement and queries a separate destination object. Its uniqueness check is single-process only. It cannot establish atomicity across workers. The T39 trial must test concurrent resumes and persistent uniqueness.
