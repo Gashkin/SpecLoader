@@ -6,11 +6,12 @@ import { digest } from './estimate.mjs';
 export function routePermissions(host, op, route, auditFile, hooks = {}) {
   if (!['direct', 'delegated'].includes(route)) throw Error('Unsupported route');
   const key = digest(op);
+  const target = digest(op.target);
   function record(operation, stage, decision) {
     const history = readFileSync(auditFile, 'utf8');
     if (history && !history.endsWith('\n')) throw Error('Incomplete audit');
     appendFileSync(auditFile, JSON.stringify({
-      key, route, operation, stage, decision, at: Date.now(),
+      key, target, route, operation, revision: host.revision(operation), stage, decision, at: Date.now(),
     }) + '\n', { flag: constants.O_APPEND | constants.O_WRONLY, flush: true });
   }
   function call(operation, request, invoke) {
