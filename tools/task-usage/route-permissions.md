@@ -1,6 +1,6 @@
 # Two routes through the operation policy
 
-This synthetic demonstration composes the existing change host with a direct route and a delegated wrapper. Both call the same trusted host with the final request. The host checks current authority, exact scope and grant revision and records its own decision before the provider effect. The wrapper records entry, hook outcomes and host return or failure in a separate mandatory local audit. Correlate records by operation digest with the host's decision log and independently counted provider calls and effects.
+This synthetic demonstration composes the existing change host with a direct route and a delegated wrapper. Both call the same trusted host with the final request. The host checks current authority, exact scope and grant revision and records its own decision before the provider effect. The wrapper records entry, hook outcomes and host return or failure in a separate mandatory local audit. Route records include the expected target digest and the current grant revision as audit metadata. These snapshots grant no authority. Correlate records by operation digest with the host's decision log and independently counted provider calls and effects.
 
 Run `node --test tools/task-usage/route-permissions.test.mjs` with Node 22 or later. Tests use disposable fixtures. They exercise allowed reads and writes, missing authority, changed target and arguments, revocation after preflight, missing or partial audit, early hook denial, exceptions and lost acknowledgement. Recovery reconciles the provider before another write.
 
