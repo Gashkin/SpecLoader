@@ -1,0 +1,7 @@
+# Two routes through the operation policy
+
+This synthetic demonstration composes the existing change host with a direct route and a delegated wrapper. Both call the same trusted host with the final request. The host checks current authority, exact scope and grant revision and records its own decision before the provider effect. The wrapper records entry, hook outcomes and host return or failure in a separate mandatory local audit. Correlate records by operation digest with the host's decision log and independently counted provider calls and effects.
+
+Run `node --test tools/task-usage/route-permissions.test.mjs` with Node 22 or later. Tests use disposable fixtures. They exercise allowed reads and writes, missing authority, changed target and arguments, revocation after preflight, missing or partial audit, early hook denial, exceptions and lost acknowledgement. Recovery reconciles the provider before another write.
+
+The delegated route is a synthetic synchronous wrapper, not a Google ADK or LangGraph integration. Hooks receive a copy, and the trusted host checks the final request. The wrapper is not a security sandbox. Code with access to the underlying provider or filesystem could bypass it. The fixture assumes a trusted host, one writer and protected local files. It does not prove process isolation, concurrent revocation safety or enforcement in external SDKs. Disable a route by withholding its host capability and blocking its provider access until a trusted external boundary is established. Never expose the raw provider to an untrusted delegate.
