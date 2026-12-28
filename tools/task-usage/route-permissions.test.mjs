@@ -16,7 +16,7 @@ function setup(t, route, hooks = {}) {
   const rows = () => readFileSync(audit, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
   const get = name => JSON.parse(readFileSync(f.path(name), 'utf8'));
   const put = (name, value) => writeFileSync(f.path(name), JSON.stringify(value));
-  return { ...f, host, run, rows, audit, get, put };
+  return { ...f, rawHost: f.host, host, run, rows, audit, get, put };
 }
 
 for (const route of ['direct', 'delegated']) {
@@ -115,3 +115,27 @@ test('exception after host return is recorded for reconciliation', async t => {
   assert.equal((await f.run()).status, 'reconciled');
   assert.deepEqual(f.counts(), { calls: 1, effects: 1 });
 });
+
+test('short-circuit records correlate target and current grant revision without host dispatch', async t => {
+  const f = setup(t, 'delegated', { before: () => null });
+  await f.run();
+  const denial = f.rows().find(r => r.decision === 'denied');
+  assert.equal(denial.revision, 1);
+  assert.match(denial.target, /^[a-f0-9]{64}$/);
+  assert.equal(readFileSync(f.path('decisions'), 'utf8'), '');
+});
+
+for (const route of ['direct', 'delegated']) {
+  test(route + ': host throws after effect and recovery does not repeat it', async t => {
+    const f = setup(t, route);
+    const broken = { ...f.rawHost, dispatch(...args) {
+      f.rawHost.dispatch(...args);
+      throw Error('lost host reply');
+    } };
+    const host = routePermissions(broken, f.op, route, f.audit);
+    await recover(f.file, f.op, f.plan, host);
+    assert.ok(f.rows().some(r => r.stage === 'host' && r.decision === 'failed-or-unknown'));
+    assert.equal((await f.run()).status, 'reconciled');
+    assert.deepEqual(f.counts(), { calls: 1, effects: 1 });
+  });
+}
