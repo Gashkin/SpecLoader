@@ -94,6 +94,14 @@ export function changeHost(dir, op, provider) {
   let inspected;
   return {
     current,
+    // Audit metadata only. Permission is still rechecked at the provider boundary.
+    revision(operation) {
+      if (!['inspect', 'append'].includes(operation)) return null;
+      try {
+        const value = read(path(operation + '.revision'));
+        return Number.isSafeInteger(value) && value > 0 ? value : null;
+      } catch { return null; }
+    },
     inspect(probe) {
       inspected = undefined;
       if (!permit('inspect', 'provider', () => probe.key === key &&
@@ -117,3 +125,4 @@ export function changeHost(dir, op, provider) {
     },
   };
 }
+
