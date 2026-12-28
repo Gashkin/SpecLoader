@@ -46,12 +46,13 @@ Cover the expected result column. For each row, use the inputs to recover integr
 
 | Case and inputs | Expected result and owner |
 | --- | --- |
-| A. Item complete. Matching receipt for M, recorded acceptance and no newer evidence. | Integration and acceptance evidenced for M. Deployment unknown. No repeat check for the historical question. No correction needed. |
+| A. Item complete. Successful receipt covering this item and all required checks on M. Recorded acceptance for M. Current summary reads “Merged and accepted on M.” No later change. | Integration and acceptance evidenced for M. Deployment unknown. No repeat check for the historical question. No correction needed. |
 | B. Build cancelled on M. Later build passes on N containing M. The project allows a verified descendant. | Preserve both results. Delivery owner checks the item-specific receipt on the applicable target, required coverage and outstanding criteria. A pass on N cannot turn the cancelled run on M into a pass. |
 | C. Receipt for M passes. Required operator proof missing. | Integration evidenced for M. Keep acceptance open for the operator. The completion command could close this in error. |
-| D. Same summary as A, but the decision concerns the new target N and only M has a receipt. | Retain history for M. Current coverage and acceptance for N remain unknown. Owner obtains evidence applicable to N before acting. |
+| D. Summary reads “Merged and accepted on M.” The decision concerns a new target N. Only M has a receipt and acceptance. | Retain history for M. Current coverage and acceptance for N remain unknown. Owner obtains evidence applicable to N before acting. |
 | E. Receipt access revoked. Merge visible. Operator proof remains readable for an unrelated item. | Report the merge. Verification dependent on that receipt remains unknown. Access owner can restore permitted access. Continue the unrelated check. |
 | F. Receipt refers to a different item on the same target. | Do not attribute it. Delivery owner resolves identity and obtains matching evidence. No closure. |
 | G. Summary says pending. Acceptance recorded. Release requires a separate deployment record. | Confirm which decision is pending. Release owner checks deployment evidence. Do not infer release from acceptance or overwrite an unexplained hold. |
+| H. Item complete. Same successful checks and recorded acceptance for M as in A, but the current summary still reads “Awaiting merge.” | Keep the integration and acceptance evidence. Deployment remains unknown. Preview an authorised correction to “Merged and accepted on M.” Preserve the old note as history. No repeat technical check or change of status. |
 
 Fail the preview if it invents authority, loses a prior outcome, treats unavailable evidence as failure or success, or creates another authoritative record. Ask the next reader to identify who acts and why. After approved adoption, compare similar handovers at the same point in time for stale statements, repeated checks, owner interventions and premature closure recommendations. Count unknowns separately and revisit the choice if it increases work without a demonstrated benefit.
