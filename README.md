@@ -29,3 +29,7 @@ No credentials, tokens, passwords or environment-specific secrets belong in this
 ## Task usage estimates
 
 [Estimate and reconcile a Work task](tools/task-usage/README.md) using local, private receipts. The guide covers status lookups, refinement, and implementation with independent review.
+
+## Internal Project Kit trial
+
+[Install a pinned replay tool and preview an upgrade](tools/project-kit/README.md) using the SpecLoader consumer configuration. Release approval remains separate.

@@ -1,0 +1,57 @@
+name: Project Kit
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: node --version
+      - run: node --test tools/knowledge-pack/replay.test.mjs
+      - if: runner.os == 'Linux'
+        run: node --test tools/project-kit/kit.test.mjs
+      - if: runner.os == 'Windows'
+        run: |
+          mkdir bundles
+          node tools/project-kit/kit.mjs export 1 bundles/1.json
+          node tools/project-kit/kit.mjs export 2 bundles/2.json
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-consumer
+          retention-days: 1
+          path: |
+            README.md
+            tools/project-kit/kit.mjs
+            tools/project-kit/kit.test.mjs
+            tools/project-kit/releases.json
+            tools/project-kit/specloader.json
+            bundles/*.json
+  windows-consumer:
+    needs: lifecycle
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-consumer
+      - run: node --version
+      - run: node --test tools/project-kit/kit.test.mjs
+        env:
+          KIT_BUNDLES: bundles
