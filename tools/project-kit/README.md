@@ -44,10 +44,12 @@ Substitute the actual controller path in the rollback line. Rollback verifies an
 
 ## Verification
 
-Run the following from the full checkout with KIT_BUNDLES unset. The test exports both Git pins, checks a real governance claim against a frozen source digest, and runs installed replay with Node filesystem permissions limited to a temporary consumer directory. The optional KIT_BUNDLES directory accepts pre-exported 1.json and 2.json for offline testing only. That route does not test Git export.
+On Linux run the following from the full checkout with KIT_BUNDLES unset. The test exports both Git pins, checks a real governance claim against a frozen source digest, and runs installed replay with Node filesystem permissions limited to a temporary consumer directory. The optional KIT_BUNDLES directory accepts pre-exported 1.json and 2.json for offline testing only. That route does not test Git export.
 
 ```sh
 node --test tools/knowledge-pack/replay.test.mjs tools/project-kit/kit.test.mjs
 ```
 
 Release scope is the reviewed SpecLoader content listed in the catalogue. Review new sources, dependencies, permissions and compatibility before extending the catalogue. Recheck merged bytes and platform results before approving any release. Broader distribution remains open under D13.
+
+On Windows, run the replay regression test in the full checkout. Export both versions into a bundles directory as 1.json and 2.json. Use a clean machine with only that directory, the root README.md and tools/project-kit in their original layout. Set KIT_BUNDLES to the bundles directory and run node --test tools/project-kit/kit.test.mjs there. The Windows workflow uses a fresh runner without checkout because the Node 22 read restriction also blocked legitimate reads. The test refuses a checkout on this path. Both platforms interrupt a real apply before the pointer switch and retry with the old version still usable.

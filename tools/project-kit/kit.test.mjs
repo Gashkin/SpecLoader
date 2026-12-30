@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
+import { existsSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname, toNamespacedPath } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,7 +22,8 @@ test('SpecLoader installs, upgrades and recovers outside the checkout', t => {
   const root = join(work, 'kit');
   mkdirSync(root);
   const local = join(work, 'settings.json');
-  save(local, { custom: true });
+  const settings = Buffer.from(' { "custom" : true }  \r\n');
+  writeFileSync(local, settings);
   const result = (...args) => spawnSync(process.execPath, args, { encoding: 'utf8' });
   function ok(command, ...args) {
     const run = result(kit, command, ...args);
@@ -67,10 +68,16 @@ test('SpecLoader installs, upgrades and recovers outside the checkout', t => {
   const out = join(work, 'briefing.md');
   function replay() {
     const { entry, revision, files } = status();
-    // Windows realpath may use extended-length paths. Limit both spellings to the consumer.
-    const grants = [...new Set([work, toNamespacedPath(work)])].flatMap(dir =>
-      ['--allow-fs-read=' + dir, '--allow-fs-write=' + dir]);
-    const run = spawnSync(process.execPath, ['--permission', ...grants, entry, '--seed', seed, '--out', out], { cwd: work, encoding: 'utf8' });
+    // Windows CI runs on a separate machine with only the controller and JSON bundles.
+    const windows = process.platform === 'win32';
+    if (windows) {
+      assert.ok(process.env.KIT_BUNDLES, 'Use the standalone Windows consumer directory');
+      for (const name of ['../../.git', '../knowledge-pack']) {
+        assert.equal(existsSync(join(here, name)), false, 'Producer tree present');
+      }
+    }
+    const grants = windows ? [] : ['--permission', '--allow-fs-read=' + work, '--allow-fs-write=' + work];
+    const run = spawnSync(process.execPath, [...grants, entry, '--seed', seed, '--out', out], { cwd: work, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     const text = readFileSync(out, 'utf8');
     assert.match(text, /Ger retains final merge authority\. \[policy\]/);
@@ -83,6 +90,7 @@ test('SpecLoader installs, upgrades and recovers outside the checkout', t => {
   const original = replay();
   const before = snapshot();
   const plan = preview(config, two);
+  assert.deepEqual(plan.compatibility, { seedFormat: 1, runtime: 'unchanged', profileChanged: false });
   assert.deepEqual(plan.changes, { 'replay.mjs': 'replace', 'evidence.mjs': 'add' });
   assert.deepEqual(snapshot(), before);
   const bad = join(work, 'bad.json');
@@ -100,8 +108,22 @@ test('SpecLoader installs, upgrades and recovers outside the checkout', t => {
   assert.equal(denied.status, 1);
   assert.match(denied.stderr, /permission|Access to this API|FileSystemWrite/i);
   assert.deepEqual(snapshot(), before);
-  // Simulate interruption after staging and before pointer replacement.
-  mkdirSync(join(root, '.stage-abandoned'));
+  // Stop the real installer between directory promotion and pointer replacement.
+  const hook = join(work, 'interrupt.cjs');
+  writeFileSync(hook, `
+    const fs = require('node:fs');
+    const rename = fs.renameSync;
+    fs.renameSync = (src, dest) => {
+      if (require('node:path').basename(dest) === 'active.json') process.exit(77);
+      return rename(src, dest);
+    };
+    require('node:module').syncBuiltinESMExports();
+  `);
+  const interrupted = result('--require', hook, kit, 'apply', root, config, two, plan.token);
+  assert.equal(interrupted.status, 77, interrupted.stderr);
+  assert.equal(read(pointer).active.version, '1');
+  assert.deepEqual(readdirSync(join(root, '2-replay')).sort(), ['evidence.mjs', 'replay.mjs']);
+  assert.deepEqual(readFileSync(local), settings);
   assert.equal(replay(), original);
   assert.equal(apply(config, two, plan.token), 'installed');
   const latest = status();
@@ -134,7 +156,7 @@ test('SpecLoader installs, upgrades and recovers outside the checkout', t => {
   assert.match(readFileSync(join(installed, 'README.md'), 'utf8'), /Prepare a pack/);
   const demo = result('--test', join(installed, 'replay.test.mjs'));
   assert.equal(demo.status, 0, demo.stdout + demo.stderr);
-  assert.deepEqual(read(local), { custom: true });
+  assert.deepEqual(readFileSync(local), settings);
   assert.equal(digest(readFileSync(out)), upgraded);
   renameSync(pointer, pointer + '.saved');
   symlinkSync(work, pointer, 'junction');

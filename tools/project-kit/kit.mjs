@@ -88,7 +88,11 @@ function plan(root, request, source) {
       changes[name] = !before[name] ? 'add' : !target.files[name] ? 'remove from active' : 'replace';
     }
   }
-  const preview = { root, ...current, target, changes, node: process.version, platform: process.platform };
+  const compatibility = {
+    seedFormat: 1, runtime: current.active ? 'unchanged' : 'Node 22 or 24, Linux or Windows',
+    profileChanged: Boolean(current.active && current.active.profile !== target.profile)
+  };
+  const preview = { root, ...current, target, changes, compatibility, node: process.version, platform: process.platform };
   return { preview, token: hash(JSON.stringify(preview)), bundle };
 }
 
