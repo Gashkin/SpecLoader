@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, toNamespacedPath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,8 +67,10 @@ test('SpecLoader installs, upgrades and recovers outside the checkout', t => {
   const out = join(work, 'briefing.md');
   function replay() {
     const { entry, revision, files } = status();
-    const run = spawnSync(process.execPath, ['--permission', '--allow-fs-read=' + work,
-      '--allow-fs-write=' + work, entry, '--seed', seed, '--out', out], { cwd: work, encoding: 'utf8' });
+    // Windows realpath may use extended-length paths. Limit both spellings to the consumer.
+    const grants = [...new Set([work, toNamespacedPath(work)])].flatMap(dir =>
+      ['--allow-fs-read=' + dir, '--allow-fs-write=' + dir]);
+    const run = spawnSync(process.execPath, ['--permission', ...grants, entry, '--seed', seed, '--out', out], { cwd: work, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     const text = readFileSync(out, 'utf8');
     assert.match(text, /Ger retains final merge authority\. \[policy\]/);
