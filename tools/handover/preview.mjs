@@ -10,7 +10,7 @@ const labels = {
 };
 const valid = s => typeof s === 'string' && s.trim() === s && s.length > 0;
 const unique = xs => [...new Set(xs)];
-const checks = xs => Array.isArray(xs) && xs.length && xs.every(valid);
+const checks = xs => Array.isArray(xs) && xs.length && [...xs].every(valid);
 
 // Scope and requirements are trusted inputs from the delivery owner.
 // Each source observation stands on its own. Never resolve a conflict by order.
@@ -43,7 +43,7 @@ export function preview({scope, required, operatorRequired, observations}) {
       reject('delivery owner', 'Classify unfamiliar evidence or narrative');
     } else {
       evidence.push({ref, kind, value, observedAt, target,
-        ...(kind === 'build' && checks(coverage) ? {coverage} : {})});
+        ...(kind === 'build' && checks(coverage) ? {coverage: [...coverage]} : {})});
     }
   }
 
@@ -65,7 +65,7 @@ export function preview({scope, required, operatorRequired, observations}) {
     required.every(check => e.coverage?.includes(check)));
   const verified = complete.length > 0 && builds.every(e => e.value === 'passed');
   if (!verified) ask('delivery owner', 'Resolve run outcomes and confirm required coverage on target', refs(builds));
-  const verification = {state: verified ? 'covered' : 'unknown', required,
+  const verification = {state: verified ? 'covered' : 'unknown', required: [...required],
     refs: refs(verified ? complete : builds)};
   const operator = operatorRequired ? decision('operator', 'operator', 'Supply required operator proof on target') : null;
   const acceptance = decision('acceptance', 'product owner', 'Confirm applicable acceptance or resolve hold');
@@ -80,7 +80,7 @@ export function preview({scope, required, operatorRequired, observations}) {
     'Reconcile merge wording without clearing holds', [...summary.refs, ...merge.refs]);
   // Deployment is independent of the historical merge and acceptance question.
   const deployment = decision('release', 'release owner', 'Check deployment record if release matters');
-  return {scope, evidence, excluded, merge, operator, verification, acceptance, deployment, summary, stale,
+  return {scope: Object.fromEntries(fields.map(k => [k, scope[k]])), evidence, excluded, merge, operator, verification, acceptance, deployment, summary, stale,
     proposal: stale && supported ? {
       text: 'Merged and accepted on ' + scope.target + '.',
       refs: [...summary.refs, ...merge.refs, ...verification.refs, ...acceptance.refs, ...refs(atTarget('operator'))]

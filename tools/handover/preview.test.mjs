@@ -70,3 +70,24 @@ test('ambiguous references and absent requirements fail before a report', () => 
   assert.throws(() => preview({...examples.A, required:[]}));
   assert.throws(() => preview({...examples.A, observations:examples.A.observations.concat(examples.A.observations)}));
 });
+test('a report remains a snapshot when the caller edits the source', () => {
+  const x = structuredClone(examples.H);
+  const original = preview(x);
+  x.scope.target = 'N';
+  x.observations[1].coverage.pop();
+  x.required.push('lint');
+  assert.deepEqual(original, run('H'));
+  const next = preview(x);
+  assert.equal(next.proposal, null);
+  assert.equal(next.acceptance.state, 'unknown');
+  assert.equal(next.verification.state, 'unknown');
+});
+test('holes cannot remove requirements or support a coverage claim', () => {
+  const x = structuredClone(examples.H);
+  delete x.required[1];
+  x.observations[1].coverage.pop();
+  assert.throws(() => preview(x), TypeError);
+  const y = structuredClone(examples.H);
+  y.observations[1].coverage.length++;
+  assert.equal(preview(y).proposal, null);
+});
