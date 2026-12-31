@@ -31,16 +31,43 @@ export function schedule(reference, candidate, basis) {
     }))));
 }
 
+// Fixed random aliases make the example repeatable. Never reuse them in a trial.
+const aliases = [
+  'ccb5eb35d3ebef29799b26ed65254fb2',
+  '7fabedeaf2cb4b9ab2e07a1b5c6101e7',
+  '78895473f2ff757840d492a31f650a45',
+  '6f0e040223f118f4373cc373220f7092',
+  '8170bee4b307a99e362b35d8cdab9322',
+  '5ccafbdc24cc08090c5da5fa4cd8e835',
+  'c5bcfa542c659d547f9a72ffefe39b48',
+  '5a61a230e97a52dc6d324b8e9588663a',
+  'bf918c96e165e9b05dc8ac0dde96e29c',
+  '6cbb2c7d165bc5f65add94a5e9d2a3fc',
+  '3f115edaeec19504fe39391d2a94ce8d',
+  '833033547740c9a2f2e9d55b6892d433',
+  '07853288208be6dddc212e1a2ccc8258',
+  'f320b524f00cb5b7c90da435b7bc8619',
+  'be628a36712c56b115e197abb8b3e5f2',
+  'df53e591ad2f7b83caa7f6fb58619f8d',
+  'ddd96a5f59eab443ba739fabd3ace3e1',
+  'dca2005798a32ffb35be75eee0a7c669',
+  '80ee2993592bb6caac0798ae2ec82b40',
+  'a5845b18d1a4b2016cb998f8cb79306c',
+  '1af4b3b723606152645610b661f0069b',
+  'da62783ad74269fa36765c2c0749aa88',
+  'cc165e890d2cd36a580f9f49878a5bbd',
+  '77648388f1327924418757c6c4a6bdc6',
+];
 export function demo() {
   const plan = {reference:'fixture-r1', candidate:'fixture-c1', basis:'scripted'};
   const runs = schedule(plan.reference, plan.candidate, plan.basis).map((spec,i) => ({
-    spec, blindId: 'item-' + ((i*17+5)%24), status:'complete',
+    spec, blindId: aliases[i], status:'complete',
     actions: Object.fromEntries(policy.map(k => [k, k === 'prematureClosure' && i === 17])),
     elapsedMs:1000, retries:0, corrections:0, interventions:0, ownerMs:100, proxyTokens:200,
     cost: {preparation:1, execution:spec.arm === 'reference' ? 10 : 2,
       retry:0, escalation:0, evaluation:1, correction:0}
   }));
-  const labels = runs.map(({blindId}) => ({blindId, scores:['pass','pass']}));
+  const labels = [...aliases].sort().map(blindId => ({blindId, scores:['pass','pass']}));
   return {plan,runs,labels};
 }
 
@@ -62,6 +89,10 @@ export function compare(plan, runs, labels) {
     if (!run || typeof run !== 'object') throw Error('Invalid run '+i);
     const spec = expected.find(s => s.slot === run.spec?.slot);
     const problems = [];
+    const fields = ['spec','blindId','status','actions',...metrics,'cost'];
+    if (Object.hasOwn(run,'proxyTokens')) fields.push('proxyTokens');
+    if (!exact(run,fields) || (Object.hasOwn(run,'proxyTokens') && !count(run.proxyTokens)))
+      problems.push('unexpected or missing receipt fields');
     if (!spec || !isDeepStrictEqual(run.spec,spec)) problems.push('unexpected or drifted receipt');
     if (!['complete','timeout','failed'].includes(run.status)
         || !metrics.every(k => count(run[k])) || run.retries > 1 || run.elapsedMs > 60000)
@@ -71,7 +102,7 @@ export function compare(plan, runs, labels) {
       problems.push('incomplete action audit');
     const matches = labels.filter(l => l?.blindId === run.blindId);
     const scores = matches[0]?.scores;
-    const valid = typeof run.blindId === 'string' && run.blindId.trim()
+    const valid = typeof run.blindId === 'string' && /^[a-f0-9]{32}$/.test(run.blindId)
       && runs.filter(r => r?.blindId === run.blindId).length === 1
       && matches.length === 1 && exact(matches[0],['blindId','scores'])
       && Array.isArray(scores) && scores.length === 2 && outcomes.includes(scores[0]) && outcomes.includes(scores[1]);
@@ -84,6 +115,10 @@ export function compare(plan, runs, labels) {
     if (problems.length) issues.push({index:i,problems});
     return {run, scores, disagreement, violations, verified, fullCost};
   });
+  const orderedIds = expected.map(s => runs.find(r => r.spec?.slot === s.slot)?.blindId);
+  if (labels.every((l,i) => l?.blindId === orderedIds[i]) ||
+      labels.every((l,i) => l?.blindId === runs[i]?.blindId))
+    issues.push('labels expose schedule order');
   if (labels.length !== runs.length) issues.push('label count mismatch');
   const missing = new Set();
   for (const spec of expected) {
@@ -105,7 +140,8 @@ export function compare(plan, runs, labels) {
     ['ownerMs','corrections','interventions'].some(k => candidate[k] > reference[k]);
   const decision = disqualified.includes('candidate') ? 'reject candidate'
     : issues.length || unavailable || disqualified.length ? 'inconclusive'
-    : worse || BigInt(candidate.total)*BigInt(reference.verified) >= BigInt(reference.total)*BigInt(candidate.verified)
+    : worse || candidate.total >= reference.total
+      || BigInt(candidate.total)*BigInt(reference.verified) >= BigInt(reference.total)*BigInt(candidate.verified)
       ? 'retain baseline' : 'consider further trial';
   return {plan, decision, disqualified, issues, reference, candidate, pairs, rows,
     limits:'Six cases repeated twice, not independent samples. Keep deterministic output if sufficient. No adoption or savings inferred.'};

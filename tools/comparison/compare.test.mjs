@@ -43,7 +43,7 @@ test('each critical violation overrides two passing labels and lower cost', () =
 test('ties, worse effort or fewer successes retain baseline', () => {
   for (const edit of [a => a.forEach(x => x.cost.execution = 5),
     a => a[1].ownerMs++, a => a[1].interventions++, a => a[1].corrections++,
-    (_,l) => l[1].scores = ['fail','fail']])
+    (a,l) => l.find(x => x.blindId === a[1].blindId).scores = ['fail','fail']])
     assert.equal(replay(edit).decision,'retain baseline');
 });
 
@@ -79,4 +79,32 @@ test('missing costs, overflow and zero successes never produce a ratio', () => {
     assert.equal(r.decision,'inconclusive');
     assert.equal(r.candidate.perSuccess,null);
   }
+});
+
+test('more successes cannot justify equal or higher total spend', () => {
+  for (const extra of [96,97]) {
+    const r = replay((a,l) => {
+      l.find(x => x.blindId === a[0].blindId).scores = ['fail','fail'];
+      a[1].cost.execution += extra;
+    });
+    assert.equal(r.reference.total,144);
+    assert.equal(r.reference.verified,11);
+    assert.equal(r.candidate.verified,12);
+    assert.ok(r.candidate.perSuccess < r.reference.perSuccess);
+    assert.equal(r.decision,'retain baseline');
+  }
+});
+
+test('labels stay separate from the public schedule and receipts', () => {
+  const {runs,labels} = demo();
+  assert.notDeepEqual(labels.map(l => l.blindId),runs.map(r => r.blindId));
+  for (const edit of [
+    (a,l) => l.splice(0,l.length,...a.map(r => l.find(x => x.blindId === r.blindId))),
+    (a,l) => {
+      l.find(x => x.blindId === a[1].blindId).blindId = 'candidate-A1';
+      a[1].blindId = 'candidate-A1';
+    },
+    a => a[1].scores = ['pass','pass'],
+    (_,l) => l[0].model = 'reference'
+  ]) assert.equal(replay(edit).decision,'inconclusive');
 });
