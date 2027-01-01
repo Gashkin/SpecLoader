@@ -50,7 +50,7 @@ check('plan', open, {plan: undefined}, 'check plan', 'AI Product Owner');
 check('existing review', open, {review: 'running'}, 'await existing review', 'Finance executor');
 check('absent proof', open, {review: null}, 'trace opening review', 'Finance executor');
 check('existing PR', open, {}, 'present PR evidence', 'Ger');
-for (const key of ['checkedHead', 'ci', 'threads', 'findings', 'mergeable', 'design']) {
+for (const key of ['checkedHead', 'ci', 'threads', 'findings', 'mergeable']) {
   check(key, open, {[key]: 'failed'}, 'inspect PR holds', 'Finance executor');
 }
 check('main moved', merged, {main: 'd'.repeat(40)}, 'reconcile integration', 'Finance executor');
@@ -86,3 +86,25 @@ test('only fixed fixture packet, interrupt and replay without second reservation
   assert.equal(decide('Rehearse SIM-23', {...fixture, launch: 'returned',
     returnVerified: true}).action, 'report rehearsal');
 });
+for (const [label, changes, action, owner, holds] of [
+  ['design after merge', {design:'held'}, 'resolve prerequisites', 'Finance Tech Lead', ['design']],
+  ['dependency after merge', {dependencies:'held'}, 'resolve prerequisites', 'Finance Tech Lead', ['dependencies']],
+  ['before PR', {pr:'none', status:'In Progress', design:'held'}, 'resolve prerequisites', 'Finance Tech Lead', ['design']],
+  ['open PR', {pr:'open', status:'In Review', design:'held'}, 'resolve prerequisites', 'Finance Tech Lead', ['design']],
+  ['device plus receipt', {device:'held', receipt:'duplicate'}, 'retain hold', 'Device owner', ['device acceptance', 'duplicate receipt']],
+  ['merged sync failure', {claim:'sync-failed', design:'held'}, 'recover sync', 'Claim owner', ['ownership held','design']],
+  ['merged competitor', {claim:'other', device:'held'}, 'inspect only', 'Claim owner', ['already owned','device acceptance']],
+  ['missing merged review', {review:null}, 'reconcile gates', 'Finance executor', ['plan or review unresolved']],
+  ['unknown dependency', {dependencies:undefined}, 'resolve prerequisites', 'Finance Tech Lead', ['dependencies']]
+]) {
+  test(label, () => {
+    const out = decide(request, {...merged, ...changes});
+    assert.equal(out.action, action);
+    assert.equal(out.owner, owner);
+    for (const hold of holds) assert.ok(out.hold.includes(hold));
+    assert.ok(!('packet' in out));
+  });
+}
+
+check('failed CI after merge', merged, {ci:'failed'}, 'reconcile integration', 'Finance executor');
+check('stale PR evidence after merge', merged, {checkedHead:undefined}, 'reconcile integration', 'Finance executor');
