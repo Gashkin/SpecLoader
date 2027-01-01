@@ -1,5 +1,7 @@
 # SpecLoader agent entry points
 
+For **Execute GBD-XX through SpecLoader**, follow the [Finance App handoff](tools/finance-handoff/README.md) before any dispatch. T23 permits inspection and a synthetic rehearsal only. Never claim a client story from this route.
+
 For contributor orientation, Story lookup and execution gates, use the [project guide](docs/engineering/project-guide.md).
 
 Notion is authoritative for product decisions, contracts, priorities and Story status. GitHub holds code and engineering guidance. GitHub Actions holds execution evidence. Refresh only sources relevant to the request; a dated pack is not live status or execution authority.
